@@ -99,6 +99,7 @@ a.bml{display:inline-block;background:var(--gold);color:#fff;font-weight:700;pad
 .srprog .bar{height:8px;background:#e6ecf3;border-radius:4px;overflow:hidden;margin:12px 0 6px}.srprog .bar i{display:block;height:100%;background:var(--navy)}.srprog .srlist{max-height:220px;overflow:auto;font-size:13px}
 .srwait{background:#fff7e0;border:1px solid var(--gold);border-radius:8px;padding:10px 12px;margin:8px 0;line-height:1.5}
 ol.steps{padding-left:20px;line-height:1.7}ol.steps li{margin:6px 0}
+.tag.warnt{background:#fbe7c6;color:#8a5a00;border-color:#e8c27a}
 </style>
 </head>
 <body>
@@ -3295,7 +3296,22 @@ function currentRecordsReport(db, items, f, o) {
   blocks.push({ t: 'p', text: 'Bandeira: recorde obtido ao serviço da Seleção Nacional.', small: true, muted: true });
   return { title: 'Recordes Nacionais em vigor', file: 'Recordes_em_vigor' + (fl ? '_' + safe(fl) : ''), blocks };
 }
-root.Reports = { currentRecordsReport, competicoesReport, recordsReport, nadadoresReport, cvShortReport, synthesisPeriod, LEGEND, convocatoriaReport, convTitle, convDaysList, ptDateRange, estagiosReport, staffReport, placeCell, competitionReport, periodReport, cvReport, recordsReport, blocksToXlsx, fullWorkbook, periodLabel, safe, athName, SUM_HEAD, sumRow, RES_HEAD, resRow };
+
+function srStatusReport(db, items, filtro) {
+  const lab = { ok: 'Atualizado', old: 'Mais de 30 dias', norp: 'Sem RP (com link)', nolink: 'Sem link' };
+  const c = k => items.filter(x => x.st.k === k).length;
+  const blocks = [{ t: 'title', text: 'Recordes pessoais do SwimRankings — estado por nadador' }, { t: 'sub', text: 'Natação Pura · ' + D(new Date().toISOString().slice(0, 10)) + (filtro && !/todos/i.test(filtro) ? ' · ' + filtro : '') }];
+  blocks.push({ t: 'kpis', items: [{ label: 'Nadadores', value: items.length }, { label: 'RP atualizados', value: c('ok') }, { label: 'RP com mais de 30 dias', value: c('old') }, { label: 'Com link, sem RP', value: c('norp') }, { label: 'Sem link', value: c('nolink') }] });
+  const order = { norp: 0, nolink: 1, old: 2, ok: 3 };
+  const rows = items.slice().sort((x, y) => order[x.st.k] - order[y.st.k] || x.a.name.localeCompare(y.a.name));
+  for (const k of ['norp', 'nolink', 'old', 'ok']) {
+    const list = rows.filter(x => x.st.k === k); if (!list.length) continue;
+    blocks.push({ t: 'h', text: lab[k] + ' (' + list.length + ')' });
+    blocks.push({ t: 'table', head: ['Nadador', 'Sexo', 'Clube', 'Nasc.', 'Atualização RP', 'N.º RP', 'Link SwimRankings'], rows: list.map(x => [x.a.name, x.a.sex || '', x.a.club || '', x.a.birth ? x.a.birth.slice(0, 4) : '', x.st.date ? D(x.st.date) : '—', x.st.n || '', x.a.srId ? 'athleteId ' + x.a.srId : '—']), widths: [30, 6, 10, 7, 13, 8, 16], align: [null, 'c', null, 'c', 'c', 'r', null], small: true });
+  }
+  return { title: 'Estado dos RP SwimRankings', file: 'Estado_RP_SwimRankings', blocks };
+}
+root.Reports = { srStatusReport, currentRecordsReport, competicoesReport, recordsReport, nadadoresReport, cvShortReport, synthesisPeriod, LEGEND, convocatoriaReport, convTitle, convDaysList, ptDateRange, estagiosReport, staffReport, placeCell, competitionReport, periodReport, cvReport, recordsReport, blocksToXlsx, fullWorkbook, periodLabel, safe, athName, SUM_HEAD, sumRow, RES_HEAD, resRow };
 })(this);
 </script>
 <script>/* Aplicação — Resultados Internacionais FPN */
@@ -3659,7 +3675,7 @@ function viewIntroduzir(main, arg) {
 function viewNadadores(main) {
   const top = h('div', '<h1>Nadadores</h1>', 'vhead'); top.appendChild(periodControls(route)); main.appendChild(top);
   dashNadadores(main);
-  main.appendChild(h('div', '<input id="q" placeholder="Procurar nadador ou clube…"><select id="fs"><option value="">Ambos os sexos</option><option value="F">Feminino</option><option value="M">Masculino</option></select><select id="fe"><option value="">Todos os escalões</option>' + C.ESCALOES.map(e => '<option>' + e + '</option>').join('') + '</select><select id="fc"><option value="">Todos os clubes</option>' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option>' + esc(c) + '</option>').join('') + '</select><button id="newa" class="pri">Novo nadador</button><button id="mergea">Fundir selecionados</button><button id="bulka">Alterar selecionados…</button><button id="srpaste" class="gold" title="Copiar e colar as páginas do SwimRankings, um nadador de cada vez">Colar RP do SwimRankings…</button><button id="srclr" title="Apagar os recordes pessoais carregados do SwimRankings">Limpar RP…</button><button id="srall" title="Atualiza os RP de todos os nadadores com link (ou só dos selecionados)">⟳ Atualizar RP (SwimRankings)</button><datalist id="dl_clubs">' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>', 'toolbar'));
+  main.appendChild(h('div', '<input id="q" placeholder="Procurar nadador ou clube…"><select id="fs"><option value="">Ambos os sexos</option><option value="F">Feminino</option><option value="M">Masculino</option></select><select id="fe"><option value="">Todos os escalões</option>' + C.ESCALOES.map(e => '<option>' + e + '</option>').join('') + '</select><select id="fc"><option value="">Todos os clubes</option>' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option>' + esc(c) + '</option>').join('') + '</select><select id="fsr" title="Recordes pessoais do SwimRankings"><option value="">RP SwimRankings: todos</option><option value="ok">Com RP (atualizados)</option><option value="old">Com RP há mais de 30 dias</option><option value="norp">Sem RP (com link)</option><option value="nolink">Sem link do SwimRankings</option><option value="missing">Sem RP (com ou sem link)</option></select><button id="newa" class="pri">Novo nadador</button><button id="mergea">Fundir selecionados</button><button id="bulka">Alterar selecionados…</button><button id="srpaste" class="gold" title="Copiar e colar as páginas do SwimRankings, um nadador de cada vez">Colar RP do SwimRankings…</button><button id="srclr" title="Apagar os recordes pessoais carregados do SwimRankings">Limpar RP…</button><button id="srall" title="Atualiza os RP de todos os nadadores com link (ou só dos selecionados)">⟳ Atualizar RP (SwimRankings)</button><datalist id="dl_clubs">' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>', 'toolbar'));
   const sel = C.selecaoSet(db);
   const nRec = db.athletes.filter(a => !sel.has(a.id)).length;
   if (nRec) main.appendChild(h('label', '<input type="checkbox" id="frec"' + (ui.showRecOnly ? ' checked' : '') + '> Mostrar também ' + nRec + ' recordistas sem participação nas Seleções (titulares de recordes de clube)', 'chk'));
@@ -3670,17 +3686,21 @@ function viewNadadores(main) {
     const last = rs.map(r => r.date).filter(Boolean).sort().pop(); const rn = db.records.filter(x => x.athleteIds.includes(a.id) && C.inPeriod(x.date, ui.mode, ui.period, sm)).length;
     return { a, s, n: rs.length, comps: new Set(rs.map(r => r.compId)).size, last, rn, esc: new Set(rs.map(r => r.escalao)), sel: sel.has(a.id), conv: convIn(a.id) }; });
   const draw = () => {
-    const q = C.norm($('#q').value), fs = $('#fs').value, fe = $('#fe').value, fc = $('#fc').value;
+    const q = C.norm($('#q').value), fs = $('#fs').value, fe = $('#fe').value, fc = $('#fc').value, fsr = $('#fsr').value; ui.fsr = fsr;
     const rec = $('#frec') && $('#frec').checked;
-    const rows = stats.filter(x => (x.sel ? (ui.period === '*' || x.n || x.conv || (x.a.manual && !x.n)) : (rec && (ui.period === '*' || x.rn))) && (!q || C.norm(x.a.name + ' ' + (x.a.club || '') + ' ' + (x.a.aliases || []).join(' ')).includes(q)) && (!fs || x.a.sex === fs) && (!fe || x.esc.has(fe)) && (!fc || x.a.club === fc))
+    const rows = stats.filter(x => (x.sel ? (ui.period === '*' || x.n || x.conv || (x.a.manual && !x.n)) : (rec && (ui.period === '*' || x.rn))) && (!q || C.norm(x.a.name + ' ' + (x.a.club || '') + ' ' + (x.a.aliases || []).join(' ')).includes(q)) && (!fs || x.a.sex === fs) && (!fe || x.esc.has(fe)) && (!fc || x.a.club === fc) && (!fsr || (fsr === 'missing' ? ['norp', 'nolink'].includes(srState(x.a).k) : srState(x.a).k === fsr)))
       .sort((x, y) => y.comps - x.comps || x.a.name.localeCompare(y.a.name));
-    list.innerHTML = '<p class="muted">' + rows.length + ' nadadores</p>' + table(['', 'Nadador', 'Sexo', 'Clube', 'Comp.', 'Provas', 'RP', 'Medalhas', 'Final A', 'RN', 'Última competição'], rows.map(x => tr([
-      '<input type="checkbox" data-sel="' + x.a.id + '"' + (ui.athSel.has(x.a.id) ? ' checked' : '') + '>', '<a href="#nadador/' + x.a.id + '">' + esc(x.a.name) + '</a>' + (x.sel ? '' : ' <span class="tag">só recordes</span>') + (x.a.srId ? ' <a class="srl" title="SwimRankings" target="_blank" href="' + srUrl(x.a.srId) + '">SR</a>' : ''), '<select class="ied' + (x.a.sex ? '' : ' warnb') + '" data-ix="' + x.a.id + '" data-f="sex"><option value=""' + (x.a.sex ? '' : ' selected') + '>?</option><option' + (x.a.sex === 'F' ? ' selected' : '') + '>F</option><option' + (x.a.sex === 'M' ? ' selected' : '') + '>M</option></select>', '<input class="ied club" list="dl_clubs" data-ix="' + x.a.id + '" data-f="club" value="' + esc(x.a.club || '') + '">', x.comps, x.s.nados, x.s.rp, medals(x.s), x.s.finalA, x.rn || '', D(x.last)], '', [4, 5, 6, 8, 9])), { num: [4, 5, 6, 8, 9] });
+    const stc = { ok: 0, old: 0, norp: 0, nolink: 0 }; rows.forEach(x => stc[srState(x.a).k]++);
+    list.innerHTML = '<p class="muted">' + rows.length + ' nadadores · <b>RP SwimRankings:</b> <span class="okc">' + stc.ok + ' atualizados</span>' + (stc.old ? ' · ' + stc.old + ' com mais de 30 dias' : '') + ' · <span class="warn">' + stc.norp + ' com link mas sem RP</span> · ' + stc.nolink + ' sem link</p>' + table(['<input type="checkbox" id="selall" title="Selecionar todos os nadadores visíveis">', 'Nadador', 'Sexo', 'Clube', 'Comp.', 'Provas', 'RP', 'Medalhas', 'Final A', 'RN', 'Última competição', 'RP SwimRankings'], rows.map(x => tr([
+      '<input type="checkbox" data-sel="' + x.a.id + '"' + (ui.athSel.has(x.a.id) ? ' checked' : '') + '>', '<a href="#nadador/' + x.a.id + '">' + esc(x.a.name) + '</a>' + (x.sel ? '' : ' <span class="tag">só recordes</span>') + (x.a.srId ? ' <a class="srl" title="SwimRankings" target="_blank" href="' + srUrl(x.a.srId) + '">SR</a>' : ''), '<select class="ied' + (x.a.sex ? '' : ' warnb') + '" data-ix="' + x.a.id + '" data-f="sex"><option value=""' + (x.a.sex ? '' : ' selected') + '>?</option><option' + (x.a.sex === 'F' ? ' selected' : '') + '>F</option><option' + (x.a.sex === 'M' ? ' selected' : '') + '>M</option></select>', '<input class="ied club" list="dl_clubs" data-ix="' + x.a.id + '" data-f="club" value="' + esc(x.a.club || '') + '">', x.comps, x.s.nados, x.s.rp, medals(x.s), x.s.finalA, x.rn || '', D(x.last), srCell(x.a)], '', [4, 5, 6, 8, 9])), { num: [4, 5, 6, 8, 9] });
+    const sa = $('#selall', list); if (sa) { sa.checked = rows.length && rows.every(x => ui.athSel.has(x.a.id)); sa.onchange = () => { rows.forEach(x => sa.checked ? ui.athSel.add(x.a.id) : ui.athSel.delete(x.a.id)); $$('[data-sel]', list).forEach(cb => cb.checked = sa.checked); }; }
     $$('[data-sel]', list).forEach(cb => cb.onchange = () => { cb.checked ? ui.athSel.add(cb.dataset.sel) : ui.athSel.delete(cb.dataset.sel); });
     $$('[data-ix]', list).forEach(el => el.onchange = () => { const a = C.athById(db, el.dataset.ix); const v = el.dataset.f === 'club' ? C.clean(el.value).toUpperCase() : el.value; if (a[el.dataset.f] === v) return; a[el.dataset.f] = v; if (el.dataset.f === 'club') { a.clubDate = new Date().toISOString().slice(0, 10); el.value = v; } else el.classList.toggle('warnb', !v); save('edit-athlete', a.name + ' · ' + el.dataset.f); toast('Guardado: ' + a.name + ' — ' + (el.dataset.f === 'sex' ? 'sexo ' : 'clube ') + (v || '—')); });
   };
-  $('#q').oninput = draw; $('#fs').onchange = draw; $('#fe').onchange = draw; $('#fc').onchange = draw; if ($('#frec')) $('#frec').onchange = () => { ui.showRecOnly = $('#frec').checked; draw(); }; draw();
+  $('#q').oninput = draw; $('#fs').onchange = draw; $('#fe').onchange = draw; $('#fc').onchange = draw; $('#fsr').value = ui.fsr || ''; $('#fsr').onchange = draw; if ($('#frec')) $('#frec').onchange = () => { ui.showRecOnly = $('#frec').checked; draw(); }; draw();
   list.insertAdjacentHTML('beforebegin', '<div class="toolbar">' + exportBar('nad', 'Relatório de nadadores') + '</div>'); bindExport('nad', () => R.nadadoresReport(db, ui.mode, ui.period, { sexo: $('#fs').value, escalao: $('#fe').value, clube: $('#fc').value, q: $('#q').value.trim() }));
+  list.insertAdjacentHTML('beforebegin', '<div class="toolbar">' + exportBar('srst', 'Lista RP SwimRankings') + '</div>');
+  bindExport('srst', () => R.srStatusReport(db, $$('[data-sel]', list).map(cb => C.athById(db, cb.dataset.sel)).filter(Boolean).map(a => ({ a, st: srState(a) })), $('#fsr').selectedOptions[0].textContent));
   $('#newa').onclick = () => athleteForm(null);
   $('#srall').onclick = () => { const sel = [...ui.athSel].map(id => C.athById(db, id)).filter(a => a && a.srId); srRunDialog(sel.length ? sel : db.athletes.filter(a => a.srId)); }; $('#srpaste').onclick = () => srPasteBulk(); $('#srclr').onclick = () => srClearDialog();
   $('#bulka').onclick = () => {
@@ -4513,6 +4533,7 @@ async function srFetch(url) {
     const r = await srExtCall('fetch', { path: srPath(url) });
     if (r.chal) { const e = new Error('O SwimRankings pede a verificação «Confirme que é humano»'); e.chal = true; throw e; }
     if (r.err) throw new Error(r.err);
+    if (srIsLimit(r.html)) { db.meta.srLimitAt = new Date().toISOString(); const e = new Error('Limite de consultas do SwimRankings atingido — tente noutro dia'); e.limit = true; throw e; }
     db.meta.srOnline = true; return r.html || '';
   }
   const order = [db.meta.srProxy || 0, 0, 1, 2, 3].filter((v, i, a) => a.indexOf(v) === i); let last;
@@ -4577,7 +4598,7 @@ function srParseText(t) {
 async function srRefresh(a, quiet) {
   if (!a.srId) return false;
   const html = await srFetch(srUrl(a.srId));
-  const p = srParse(html); if (!p.items.length) throw new Error('Página lida, mas sem tabela de recordes pessoais.');
+  const p = srParse(html); if (!p.items.length) { const d = srDiag(html, a); const e = new Error(d.limit ? srLimitMsg() : 'Página lida, mas sem recordes pessoais: ' + d.msg); e.limit = d.limit; throw e; }
   a.srPB = { fetched: new Date().toISOString(), name: p.name, info: p.info, items: p.items };
   db.meta.lastSr = a.srPB.fetched; save('sr-pb', a.name + ' (' + p.items.length + ')');
   return true;
@@ -4598,10 +4619,11 @@ function srSection(main, a) {
     const cl = $('#sr_clr', sec); if (cl) cl.onclick = () => { if (!confirm('Limpar os ' + items.length + ' recordes pessoais do SwimRankings de ' + a.name + '? (o link mantém-se)')) return; delete a.srPB; save('sr-clear', a.name); draw('Recordes pessoais do SwimRankings limpos.'); };
     const lk = $('#sr_link', sec); if (lk) lk.onclick = () => { const v = prompt('Cole o link do atleta no SwimRankings:'); const id = srIdFrom(v); if (id) { a.srId = id; save('edit-athlete', a.name + ' · srId'); route(); } else if (v) toast('Link sem athleteId.', true); };
   };
-  const go1 = () => { draw('A ler o SwimRankings…'); srRefresh(a).then(() => draw()).catch(e => draw('!' + e.message + (e.chal ? '. Carregue em «Atualizar» para fazer a verificação.' : srExtOk() ? '.' : '. Abra a página, copie tudo (Ctrl+A, Ctrl+C) e use «colar página…».'))); };
+  const go1 = () => { draw('A ler o SwimRankings…'); srRefresh(a).then(() => draw()).catch(e => draw('!' + e.message + (e.limit ? '.' : e.chal ? '. Carregue em «Atualizar» para fazer a verificação.' : srExtOk() ? '.' : '. Abra a página, copie tudo (Ctrl+A, Ctrl+C) e use «colar página…».'))); };
   draw();
-  const stale = !a.srPB || !a.srPB.fetched || (Date.now() - Date.parse(a.srPB.fetched)) > 7 * 864e5;
-  if (a.srId && stale && (srExtOk() || db.meta.srOnline)) go1();
+  const stale = srAge(a) > 30;
+  const limited = db.meta.srLimitAt && Date.now() - Date.parse(db.meta.srLimitAt) < 20 * 3600e3;
+  if (a.srId && stale && !limited && (srExtOk() || db.meta.srOnline)) go1();
 }
 /* Colar página do SwimRankings: lê o HTML do clipboard (tabela + athleteId) ou, na falta, o texto */
 function srReadPaste(html, text) {
@@ -5050,8 +5072,12 @@ else say('Concluído: '+ok+' nadador(es)'+(bad?' · '+bad+' com erro':'')+'. Os 
 function srBookmarklet() { return 'javascript:' + encodeURIComponent(SR_BML_SRC.replace(/\n/g, '')); }
 let srRun = null;
 /* Porque é que uma página não deu recordes pessoais? */
+const SR_LIMIT_RE = /reached the limit for viewing distinct items|No access available|page=accessLimits/i;
+function srIsLimit(html) { return SR_LIMIT_RE.test(String(html || '')); }
+function srLimitMsg() { return 'O SwimRankings limita o número de atletas diferentes que cada pessoa pode consultar e esse limite foi atingido. Continue noutro dia: o programa recomeça pelos nadadores que faltam.'; }
 function srDiag(html, a) {
   html = String(html || '');
+  if (srIsLimit(html)) return { msg: 'limite de consultas do SwimRankings atingido', limit: true };
   if (html.length < 200) return { msg: 'o SwimRankings devolveu uma resposta vazia', retry: true };
   let doc; try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { return { msg: 'página ilegível', retry: true }; }
   const title = (doc.title || '').replace(/\s+/g, ' ').trim();
@@ -5068,7 +5094,7 @@ function srDiag(html, a) {
 }
 function srApplyPage(id, html) {
   const list = db.athletes.filter(a => a.srId === String(id)); if (!list.length) return { ok: false, msg: 'sem nadador com este ID' };
-  const r = srReadPaste(html, ''); if (!r.items.length) { const d = srDiag(html, list[0]); return { ok: false, msg: d.msg, retry: d.retry, wrong: d.wrong }; }
+  const r = srReadPaste(html, ''); if (!r.items.length) { const d = srDiag(html, list[0]); return { ok: false, msg: d.msg, retry: d.retry, wrong: d.wrong, limit: d.limit }; }
   list.forEach(a => { srStore(a, r); a.srPB.info = 'SwimRankings (marcador)'; });
   return { ok: true, n: r.items.length, names: list.map(a => a.name) };
 }
@@ -5090,10 +5116,20 @@ window.addEventListener('message', e => {
   else if (d.type === 'done') { R0.done = true; save('sr-pb', R0.ok + ' nadadores (marcador)'); R0.msg = 'Concluído: ' + R0.ok + ' nadador(es) atualizado(s)' + (R0.bad ? ', ' + R0.bad + ' com problemas' : '') + '.'; }
   R0.draw && R0.draw();
 });
+const SR_FRESH_DAYS = 14;
+function srAge(a) { return a.srPB && a.srPB.fetched && (a.srPB.items || []).length ? (Date.now() - Date.parse(a.srPB.fetched)) / 864e5 : Infinity; }
 function srRunDialog(list, noPing) {
   list = list.filter(a => a.srId);
   if (!list.length) return toast('Nenhum nadador selecionado tem o link do SwimRankings.', true);
+  let skipped = 0;
+  if (list.length > 1) {
+    // poupar o limite de consultas do SwimRankings: não repetir quem foi lido há pouco; primeiro quem não tem RP, depois os mais antigos
+    const due = list.filter(a => srAge(a) >= SR_FRESH_DAYS); skipped = list.length - due.length;
+    if (!due.length) return toast('Todos estes nadadores foram atualizados há menos de ' + SR_FRESH_DAYS + ' dias. Para forçar, use «Atualizar» na ficha do nadador.');
+    list = due.sort((x, y) => srAge(y) - srAge(x));
+  }
   const ids = [...new Set(list.map(a => a.srId))];
+  ids.skipped = skipped;
   srRun = { k: Math.random().toString(36).slice(2, 10), ids, status: {}, ok: 0, bad: 0, done: false, msg: '' };
   if (srExtOk()) return srRunExt(ids);
   if (srExtVer()) return srExtUpdateDialog();
@@ -5127,9 +5163,9 @@ function srRunDialog(list, noPing) {
 const sleepMs = ms => new Promise(r => setTimeout(r, ms));
 function srProgHTML(R0) {
   const ids = R0.ids, done = ids.filter(id => R0.status[id]).length;
-  return '<div class="bar"><i style="width:' + Math.round(done / ids.length * 100) + '%"></i></div><p>' + (R0.done ? '' : R0.waiting ? '' : 'A ler o SwimRankings… ') + done + ' de ' + ids.length + (R0.ok ? ' · <span class="okc">' + R0.ok + ' atualizados</span>' : '') + (R0.bad ? ' · <span class="warn">' + R0.bad + ' com problemas</span>' : '') + '</p>' +
+  return (R0.note ? '<p class="muted">' + esc(R0.note) + '</p>' : '') + '<div class="bar"><i style="width:' + Math.round(done / ids.length * 100) + '%"></i></div><p>' + (R0.done ? '' : R0.waiting ? '' : 'A ler o SwimRankings… ') + done + ' de ' + ids.length + (R0.ok ? ' · <span class="okc">' + R0.ok + ' atualizados</span>' : '') + (R0.bad ? ' · <span class="warn">' + R0.bad + ' com problemas</span>' : '') + '</p>' +
     (R0.waiting ? '<div class="srwait"><b>O SwimRankings pede a verificação.</b> Passou para a frente o separador do SwimRankings no Chrome: assinale <b>«Confirme que é humano»</b>. Não precisa de fazer mais nada — quando a página do atleta aparecer, o programa volta sozinho e continua.</div>' : '') +
-    (R0.msg ? '<p class="' + (R0.done ? 'okc' : 'warn') + '">' + esc(R0.msg) + '</p>' : '') +
+    (R0.msg ? '<p class="' + (R0.done && !R0.limited ? 'okc' : 'warn') + '">' + esc(R0.msg) + '</p>' : '') +
     (done ? '<div class="srlist">' + ids.filter(id => R0.status[id]).sort((p, q) => (/^✗/.test(R0.status[q]) - /^✗/.test(R0.status[p]))).map(id => { const a = db.athletes.find(x => x.srId === id); const bad = /^✗/.test(R0.status[id]); return (bad ? '<span class="warn">' : '') + esc(a ? a.name : id) + ' — ' + esc(R0.status[id]) + (bad ? '</span> <a target="_blank" href="' + srUrl(id) + '">abrir ↗</a>' + (a ? ' · <button class="lnk" data-srfix="' + a.id + '">corrigir link</button>' : '') : ''); }).join('<br>') + '</div>' : '');
 }
 async function srWaitVerify(R0, path) {
@@ -5162,7 +5198,14 @@ async function srRunLoop(R0) {
       if (r.chal) break;
       x = r.err ? { ok: false, msg: r.err, retry: true } : srApplyPage(id, r.html || '');
     }
-    if (R0.prev && R0.prev[id]) { /* repetição de uma falha anterior */ }
+    if (x.limit) {
+      db.meta.srLimitAt = new Date().toISOString();
+      R0.limited = true; R0.done = true; R0.paused = false; save('sr-pb', R0.ok + ' nadadores (extensão; limite atingido)');
+      const rest = R0.ids.filter(i => !/^✓/.test(R0.status[i] || '')).length;
+      R0.msg = srLimitMsg() + ' Nesta sessão: ' + R0.ok + ' atualizado(s); ficam ' + rest + ' para depois.'; R0.draw();
+      try { await srExtCall('close', {}, 10000); } catch (e) { }
+      return;
+    }
     if (x.ok) { R0.status[id] = '✓ ' + x.n + ' RP'; R0.ok++; if (R0.fail) delete R0.fail[id]; }
     else { R0.status[id] = '✗ ' + x.msg; R0.bad++; R0.fail = R0.fail || {}; R0.fail[id] = { msg: x.msg, html: String(r.html || '').slice(0, 150000) }; }
     R0.draw();
@@ -5175,12 +5218,14 @@ async function srRunLoop(R0) {
 function srRunExt(ids) {
   const R0 = srRun = { ids, status: {}, ok: 0, bad: 0, done: false, msg: '' };
   const miss = srMissingList().length;
+  R0.note = (ids.skipped ? ids.skipped + ' nadador(es) atualizados há menos de ' + SR_FRESH_DAYS + ' dias não são repetidos (o SwimRankings limita o número de consultas). ' : '') +
+    (db.meta.srLimitAt && Date.now() - Date.parse(db.meta.srLimitAt) < 20 * 3600e3 ? 'Atenção: o limite de consultas do SwimRankings foi atingido a ' + D(db.meta.srLimitAt.slice(0, 10)) + ' às ' + db.meta.srLimitAt.slice(11, 16) + '; pode ainda não ter sido reposto.' : '');
   const m = modal('Recordes pessoais — SwimRankings (' + ids.length + ' nadador' + (ids.length > 1 ? 'es' : '') + ')', '<div id="sr_prog" class="srprog"></div><div class="toolbar"><button class="pri" id="sr_go" style="display:none">Continuar</button><button id="sr_again" style="display:none">Repetir os que falharam</button><button id="sr_diag" class="lnk" style="display:none">guardar diagnóstico</button>' + (miss ? '<button id="sr_miss" style="display:none">Procurar links em falta (' + miss + ')</button>' : '') + '</div>', () => { R0.stop = true; srRun = null; route(); }, 'Fechar');
   $('.cancel', m).style.display = 'none';
   R0.draw = () => {
     const box = $('#sr_prog', m); if (!box) return; box.innerHTML = srProgHTML(R0);
     $('#sr_go', m).style.display = R0.paused ? '' : 'none';
-    const nf = Object.keys(R0.fail || {}).length; $('#sr_again', m).style.display = R0.done && nf ? '' : 'none'; $('#sr_diag', m).style.display = R0.done && nf ? '' : 'none';
+    const nf = Object.keys(R0.fail || {}).length; $('#sr_again', m).style.display = R0.done && nf && !R0.limited ? '' : 'none'; $('#sr_diag', m).style.display = R0.done && nf ? '' : 'none';
     const mb = $('#sr_miss', m); if (mb) mb.style.display = R0.done ? '' : 'none';
     $$('[data-srfix]', box).forEach(b => b.onclick = () => { const a = C.athById(db, b.dataset.srfix); srFindDialog(a); });
   };
@@ -5199,8 +5244,9 @@ async function srAutoLink(list, box, done) {
     let res = null;
     for (let t = 0; t < 3; t++) {
       try { res = await srSearch(a); break; }
-      catch (e) { if (e.chal) { R0.draw = () => { box.querySelector('.srwait') || (box.innerHTML += '<div class="srwait"><b>O SwimRankings pede a verificação.</b> Assinale «Confirme que é humano» no separador do SwimRankings; o programa continua sozinho.</div>'); }; if (!(await srWaitVerify(R0, '/index.php?page=athleteSelect&nationId=0&selectPage=SEARCH'))) break; } else { log.push(a.name + ' — erro: ' + e.message); break; } }
+      catch (e) { if (e.limit) { R0.limited = true; break; } if (e.chal) { R0.draw = () => { box.querySelector('.srwait') || (box.innerHTML += '<div class="srwait"><b>O SwimRankings pede a verificação.</b> Assinale «Confirme que é humano» no separador do SwimRankings; o programa continua sozinho.</div>'); }; if (!(await srWaitVerify(R0, '/index.php?page=athleteSelect&nationId=0&selectPage=SEARCH'))) break; } else { log.push(a.name + ' — erro: ' + e.message); break; } }
     }
+    if (R0.limited) { toast(srLimitMsg(), true); break; }
     if (res) { const c = srPickCandidate(a, res); if (c) { a.srId = c.id; if (c.year && !a.birth) a.birth = c.year + '-01-01'; linked++; } else res.length ? amb++ : none++; }
     await sleepMs(400 + Math.random() * 400);
   }
@@ -5230,6 +5276,19 @@ function srExtUpdateDialog(install) {
     '<li>Volte a este programa e carregue em <b>F5</b>.</li></ol>', () => true, 'Fechar');
   $('.cancel', m).style.display = 'none';
   $('#xu_dl', m).onclick = () => srExtDownload();
+}
+
+/* Estado dos recordes pessoais do SwimRankings de um nadador */
+function srState(a) {
+  const n = a.srPB && (a.srPB.items || []).length;
+  if (n) { const age = srAge(a); return { k: age > 30 ? 'old' : 'ok', date: a.srPB.fetched.slice(0, 10), time: a.srPB.fetched.slice(11, 16), n, age: Math.floor(age) }; }
+  return { k: a.srId ? 'norp' : 'nolink' };
+}
+function srCell(a) {
+  const st = srState(a);
+  if (st.k === 'ok' || st.k === 'old') return '<span class="' + (st.k === 'old' ? 'warn' : 'okc') + '" title="' + st.n + ' recordes pessoais · lido a ' + D(st.date) + ' ' + st.time + '">' + D(st.date) + '</span> <span class="muted">(' + st.n + ')</span>';
+  if (st.k === 'norp') return '<span class="tag warnt" title="Tem link do SwimRankings, mas os recordes pessoais ainda não foram lidos">sem RP</span>';
+  return '<span class="muted" title="Sem link do SwimRankings">sem link</span>';
 }
 
 /* ---------- arranque ---------- */
