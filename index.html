@@ -5049,9 +5049,26 @@ if(Object.keys(out).length){const t=document.createElement('textarea');t.value=J
 else say('Concluído: '+ok+' nadador(es)'+(bad?' · '+bad+' com erro':'')+'. Os RP já estão no programa — pode fechar esta janela.')})();`;
 function srBookmarklet() { return 'javascript:' + encodeURIComponent(SR_BML_SRC.replace(/\n/g, '')); }
 let srRun = null;
+/* Porque é que uma página não deu recordes pessoais? */
+function srDiag(html, a) {
+  html = String(html || '');
+  if (html.length < 200) return { msg: 'o SwimRankings devolveu uma resposta vazia', retry: true };
+  let doc; try { doc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { return { msg: 'página ilegível', retry: true }; }
+  const title = (doc.title || '').replace(/\s+/g, ' ').trim();
+  const nm = doc.querySelector('#name'); const siteName = nm ? nm.textContent.replace(/\s+/g, ' ').trim() : '';
+  const body = (doc.body ? doc.body.textContent : '').replace(/\s+/g, ' ').trim();
+  if (!siteName) {
+    if (/busy|overload|too many|try again|später|wait|erro|error|maintenance/i.test(title + ' ' + body.slice(0, 600))) return { msg: 'SwimRankings ocupado ou com erro («' + (title || body.slice(0, 80)) + '»)', retry: true };
+    return { msg: 'página sem recordes pessoais (título da página: «' + (title || '—') + '»)', retry: true };
+  }
+  const nmClean = siteName.replace(/\(.*$/, '').trim(); const nmR = nmClean.includes(',') ? C.reorderName(nmClean) : nmClean;
+  if (a && C.nameScore(nmR, a.name) < 0.6) return { msg: 'o link aponta para outro atleta: ' + siteName + ' — corrija o link', wrong: true };
+  if (!doc.querySelector('table.athleteBest, tr.athleteBest0, tr.athleteBest1')) return { msg: 'a página de ' + siteName + ' não tem tabela de recordes pessoais (perfil sem resultados ou duplicado?) — confirme o link', wrong: true };
+  return { msg: 'tabela de recordes pessoais com formato não reconhecido', parse: true };
+}
 function srApplyPage(id, html) {
   const list = db.athletes.filter(a => a.srId === String(id)); if (!list.length) return { ok: false, msg: 'sem nadador com este ID' };
-  const r = srReadPaste(html, ''); if (!r.items.length) return { ok: false, msg: 'página sem recordes pessoais reconhecidos' };
+  const r = srReadPaste(html, ''); if (!r.items.length) { const d = srDiag(html, list[0]); return { ok: false, msg: d.msg, retry: d.retry, wrong: d.wrong }; }
   list.forEach(a => { srStore(a, r); a.srPB.info = 'SwimRankings (marcador)'; });
   return { ok: true, n: r.items.length, names: list.map(a => a.name) };
 }
@@ -5113,7 +5130,7 @@ function srProgHTML(R0) {
   return '<div class="bar"><i style="width:' + Math.round(done / ids.length * 100) + '%"></i></div><p>' + (R0.done ? '' : R0.waiting ? '' : 'A ler o SwimRankings… ') + done + ' de ' + ids.length + (R0.ok ? ' · <span class="okc">' + R0.ok + ' atualizados</span>' : '') + (R0.bad ? ' · <span class="warn">' + R0.bad + ' com problemas</span>' : '') + '</p>' +
     (R0.waiting ? '<div class="srwait"><b>O SwimRankings pede a verificação.</b> Passou para a frente o separador do SwimRankings no Chrome: assinale <b>«Confirme que é humano»</b>. Não precisa de fazer mais nada — quando a página do atleta aparecer, o programa volta sozinho e continua.</div>' : '') +
     (R0.msg ? '<p class="' + (R0.done ? 'okc' : 'warn') + '">' + esc(R0.msg) + '</p>' : '') +
-    (done ? '<div class="srlist">' + ids.filter(id => R0.status[id]).map(id => { const a = db.athletes.find(x => x.srId === id); return esc(a ? a.name : id) + ' — ' + esc(R0.status[id]); }).join('<br>') + '</div>' : '');
+    (done ? '<div class="srlist">' + ids.filter(id => R0.status[id]).sort((p, q) => (/^✗/.test(R0.status[q]) - /^✗/.test(R0.status[p]))).map(id => { const a = db.athletes.find(x => x.srId === id); const bad = /^✗/.test(R0.status[id]); return (bad ? '<span class="warn">' : '') + esc(a ? a.name : id) + ' — ' + esc(R0.status[id]) + (bad ? '</span> <a target="_blank" href="' + srUrl(id) + '">abrir ↗</a>' + (a ? ' · <button class="lnk" data-srfix="' + a.id + '">corrigir link</button>' : '') : ''); }).join('<br>') + '</div>' : '');
 }
 async function srWaitVerify(R0, path) {
   R0.waiting = true; R0.draw();
@@ -5137,21 +5154,38 @@ async function srRunLoop(R0) {
       if (++tries > 3 || !(await srWaitVerify(R0, path))) { R0.paused = true; R0.msg = 'A verificação do SwimRankings não ficou concluída. Assinale a caixa no separador do SwimRankings e carregue em «Continuar».'; R0.draw(); return; }
     }
     if (R0.stop) return;
-    if (r.err) { R0.status[id] = '✗ ' + r.err; R0.bad++; }
-    else { const x = srApplyPage(id, r.html || ''); R0.status[id] = x.ok ? '✓ ' + x.n + ' RP' : '✗ ' + x.msg; x.ok ? R0.ok++ : R0.bad++; }
+    let x = r.err ? { ok: false, msg: r.err, retry: true } : srApplyPage(id, r.html || '');
+    // falhas pontuais (site ocupado, resposta vazia…): tenta de novo, com mais tempo
+    for (let k = 1; !x.ok && x.retry && k <= 2 && !R0.stop; k++) {
+      R0.status[id] = '… nova tentativa (' + k + ')'; R0.draw(); await sleepMs(2500 * k + Math.random() * 1000);
+      try { r = await srExtCall('fetch', { path }, 90000); } catch (e) { r = { err: e.message }; }
+      if (r.chal) break;
+      x = r.err ? { ok: false, msg: r.err, retry: true } : srApplyPage(id, r.html || '');
+    }
+    if (R0.prev && R0.prev[id]) { /* repetição de uma falha anterior */ }
+    if (x.ok) { R0.status[id] = '✓ ' + x.n + ' RP'; R0.ok++; if (R0.fail) delete R0.fail[id]; }
+    else { R0.status[id] = '✗ ' + x.msg; R0.bad++; R0.fail = R0.fail || {}; R0.fail[id] = { msg: x.msg, html: String(r.html || '').slice(0, 150000) }; }
     R0.draw();
     await sleepMs(400 + Math.random() * 500);
   }
-  R0.done = true; R0.paused = false; save('sr-pb', R0.ok + ' nadadores (extensão)'); db.meta.lastSr = new Date().toISOString();
+  R0.done = true; R0.paused = false; R0.bad = Object.keys(R0.fail || {}).length; save('sr-pb', R0.ok + ' nadadores (extensão)'); db.meta.lastSr = new Date().toISOString();
   R0.msg = 'Concluído: ' + R0.ok + ' nadador(es) atualizado(s)' + (R0.bad ? ', ' + R0.bad + ' com problemas' : '') + '.'; R0.draw();
   try { await srExtCall('close', {}, 10000); } catch (e) { }
 }
 function srRunExt(ids) {
   const R0 = srRun = { ids, status: {}, ok: 0, bad: 0, done: false, msg: '' };
   const miss = srMissingList().length;
-  const m = modal('Recordes pessoais — SwimRankings (' + ids.length + ' nadador' + (ids.length > 1 ? 'es' : '') + ')', '<div id="sr_prog" class="srprog"></div><div class="toolbar"><button class="pri" id="sr_go" style="display:none">Continuar</button>' + (miss ? '<button id="sr_miss" style="display:none">Procurar links em falta (' + miss + ')</button>' : '') + '</div>', () => { R0.stop = true; srRun = null; route(); }, 'Fechar');
+  const m = modal('Recordes pessoais — SwimRankings (' + ids.length + ' nadador' + (ids.length > 1 ? 'es' : '') + ')', '<div id="sr_prog" class="srprog"></div><div class="toolbar"><button class="pri" id="sr_go" style="display:none">Continuar</button><button id="sr_again" style="display:none">Repetir os que falharam</button><button id="sr_diag" class="lnk" style="display:none">guardar diagnóstico</button>' + (miss ? '<button id="sr_miss" style="display:none">Procurar links em falta (' + miss + ')</button>' : '') + '</div>', () => { R0.stop = true; srRun = null; route(); }, 'Fechar');
   $('.cancel', m).style.display = 'none';
-  R0.draw = () => { const box = $('#sr_prog', m); if (!box) return; box.innerHTML = srProgHTML(R0); $('#sr_go', m).style.display = R0.paused ? '' : 'none'; const mb = $('#sr_miss', m); if (mb) mb.style.display = R0.done ? '' : 'none'; };
+  R0.draw = () => {
+    const box = $('#sr_prog', m); if (!box) return; box.innerHTML = srProgHTML(R0);
+    $('#sr_go', m).style.display = R0.paused ? '' : 'none';
+    const nf = Object.keys(R0.fail || {}).length; $('#sr_again', m).style.display = R0.done && nf ? '' : 'none'; $('#sr_diag', m).style.display = R0.done && nf ? '' : 'none';
+    const mb = $('#sr_miss', m); if (mb) mb.style.display = R0.done ? '' : 'none';
+    $$('[data-srfix]', box).forEach(b => b.onclick = () => { const a = C.athById(db, b.dataset.srfix); srFindDialog(a); });
+  };
+  $('#sr_again', m).onclick = () => { const f = Object.keys(R0.fail || {}); f.forEach(id => delete R0.status[id]); R0.bad = Math.max(0, R0.bad - f.length); R0.done = false; R0.msg = ''; srRunLoop(R0); };
+  $('#sr_diag', m).onclick = () => { const o = { app: 'FPN-SR-diagnostico', when: new Date().toISOString(), ext: srExtVer(), fails: Object.entries(R0.fail || {}).map(([id, v]) => ({ id, athlete: (db.athletes.find(x => x.srId === id) || {}).name, msg: v.msg, html: v.html })) }; download(new Blob([JSON.stringify(o)], { type: 'application/json' }), 'diagnostico_swimrankings.json'); toast('Ficheiro diagnostico_swimrankings.json guardado. Pode enviá-lo para análise.'); };
   $('#sr_go', m).onclick = () => { R0.paused = false; R0.msg = ''; srRunLoop(R0); };
   const mb = $('#sr_miss', m); if (mb) mb.onclick = () => { R0.stop = true; m.remove(); srRun = null; srMissingDialog(); };
   R0.draw(); srRunLoop(R0);
