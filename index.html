@@ -265,6 +265,10 @@ a.btn.gold{background:var(--rope);border-color:var(--rope);color:var(--navy)}a.b
 .ra-scroll{overflow-x:auto}.ra-scroll td{white-space:nowrap}
 @media (max-width:700px){.ra-top{padding:16px 14px 0}.ra-pick{align-items:stretch;width:100%}.ra-k:first-child{padding-left:16px}.ra-fig{height:310px}}
 @media print{.ra-top{background:#fff;color:var(--navy)}.ra-filters{position:static}}
+/* Recordes obtidos — exportação Excel e quadros de resumo legíveis no fundo azul-escuro */
+button.xls{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cards>.card .kvr{color:#DCE6F0;border-bottom-color:rgba(255,255,255,.16);font-size:13px}
+.cards>.card .kvr b{color:#fff;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -3321,6 +3325,107 @@ function recordsReport(db, mode, period, f) {
   blocks.push({ t: 'p', text: 'Bandeira: recorde obtido ao serviço da Seleção Nacional.', small: true, muted: true });
   return { title: 'Recordes ' + periodLabel(mode, period), file: 'Recordes_' + safe(periodLabel(mode, period)), blocks };
 }
+/* Recordes obtidos — livro Excel de dados conforme a seleção (época/ano civil) e os filtros da lista */
+const XT = '[<0.000694444]ss.00;[m]:ss.00';
+function recordsFile(mode, period, f) { const fl = filtLabel(f); return 'Recordes_Nacionais_' + safe(periodLabel(mode, period)) + (fl ? '_filtrado' : '') + '.xlsx'; }
+async function recordsWorkbook(db, mode, period, f) {
+  f = f || {};
+  const sm = db.meta.seasonStartMonth;
+  const pass = r => (!f.quem || r.quem === f.quem) && (!f.tipo || r.type === f.tipo) && (!f.q || C.norm(r.classe + ' ' + r.holder + ' ' + r.place + ' ' + r.club).includes(C.norm(f.q)));
+  const rs = C.recordsSummary(db, mode, period);
+  const recs = rs.recs.filter(pass);
+  const pp = C.prevPeriod(db, mode, period); const prev = pp ? C.recordsSummary(db, mode, pp).recs.filter(pass) : null;
+  const fl = filtLabel(f);
+  const selTxt = periodLabel(mode, period) + (fl ? ' · filtro: ' + fl : '') + ' · Natação Pura';
+  const relay = r => !!(C.parseEvent(r.event) || {}).relay;
+  const isAbs = r => /abs/i.test(r.type);
+  const holderNames = r => { if (relay(r) && (r.athleteIds || []).length >= 2) { const n = r.athleteIds.map(id => (C.athById(db, id) || {}).name).filter(Boolean); if (n.length) return n.join(', '); } return r.holder || ''; };
+  const wb = new ExcelJS.Workbook(); wb.creator = 'FPN — Direção Técnica Nacional'; wb.created = new Date();
+  const title = (ws, text, sub, ncol) => {
+    const a = ws.getCell(1, 1); a.value = text; a.font = { name: 'Calibri', size: 15, bold: true, color: { argb: NAVY } };
+    const b = ws.getCell(2, 1); b.value = sub; b.font = { name: 'Calibri', size: 10, color: { argb: BLUE } };
+    ws.getRow(1).height = 22;
+  };
+  const head = (ws, row, cols) => { const r = ws.getRow(row); cols.forEach((h, i) => { const c = r.getCell(i + 1); c.value = h; c.font = { name: 'Calibri', bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: NAVY } }; c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true }; c.border = { bottom: { style: 'medium', color: { argb: GOLD } } }; }); r.height = 30; };
+  const sect = (ws, row, text) => { const c = ws.getCell(row, 1); c.value = text; c.font = { name: 'Calibri', size: 12, bold: true, color: { argb: NAVY } }; };
+  const center = (ws, r0, r1, cols) => { for (let r = r0; r <= r1; r++) cols.forEach(i => { const c = ws.getCell(r, i); c.alignment = { horizontal: 'center', vertical: 'middle' }; }); };
+  const zebra = (ws, r0, r1, ncol) => { for (let r = r0; r <= r1; r++) if ((r - r0) % 2 === 1) for (let i = 1; i <= ncol; i++) ws.getCell(r, i).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF3F6F7' } }; };
+
+  /* 1 — Recordes */
+  const H = ['N.º', 'Época', 'Ano', 'Data', 'Prova', 'Classe (registo FPN)', 'Sexo', 'Categoria', 'Idade', 'Tipo', 'Contexto', 'Piscina', 'Individual / Estafeta', 'Titular(es)', 'Clube', 'Tempo', 'Local', 'Competição', 'Observações'];
+  const W = [5, 10, 7, 11, 17, 20, 11, 11, 7, 11, 17, 8, 11, 40, 10, 10, 14, 34, 30];
+  const ws = wb.addWorksheet('Recordes', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }], pageSetup: { orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, printTitlesRow: '4:4' } });
+  title(ws, 'Recordes Nacionais obtidos', selTxt + ' · ' + recs.length + ' recorde' + (recs.length === 1 ? '' : 's') + ' · exportado em ' + new Date().toLocaleDateString('pt-PT'), H.length);
+  head(ws, 4, H);
+  recs.forEach((r, i) => {
+    const row = ws.getRow(5 + i);
+    row.values = [i + 1, C.periodOf(r.date, 'epoca', sm) || '', r.date ? +r.date.slice(0, 4) : '', dateCell(r.date), r.event || '', r.classe || '', C.sexLabel(r.sex) || '', r.category || (isAbs(r) ? 'Absoluto' : ''), r.age && /^\d+$/.test(String(r.age)) ? +r.age : (r.age || ''),
+      r.type || '', r.quem || '', r.pool || '', relay(r) ? 'Estafeta' : 'Individual', holderNames(r), r.club || '', secToExcel(r.time), r.place || '', (C.compById(db, r.compId) || {}).name || '', [r.dateEstimated ? 'Data estimada' : '', r.notes].filter(Boolean).join(' · ')];
+    row.getCell(4).numFmt = 'dd/mm/yyyy'; row.getCell(16).numFmt = XT; row.getCell(16).font = { name: 'Calibri', bold: true };
+    if (relay(r)) row.getCell(14).alignment = { wrapText: true, vertical: 'middle' };
+    if (isAbs(r)) row.getCell(10).font = { name: 'Calibri', bold: true, color: { argb: GOLD } };
+    if (r.quem === 'Seleção Nacional') row.getCell(11).font = { name: 'Calibri', bold: true, color: { argb: NAVY } };
+  });
+  W.forEach((w, i) => ws.getColumn(i + 1).width = w);
+  center(ws, 5, 4 + recs.length, [1, 2, 3, 4, 7, 9, 12, 13, 16]);
+  if (recs.length) { ws.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + recs.length, column: H.length } }; zebra(ws, 5, 4 + recs.length, H.length); }
+  else ws.getCell(5, 1).value = 'Sem recordes nesta seleção.';
+
+  /* 2 — Resumo */
+  const s2 = wb.addWorksheet('Resumo', { views: [{ showGridLines: false }] });
+  title(s2, 'Recordes Nacionais — resumo', selTxt + (pp ? ' · comparação com ' + pp : ''));
+  const cnt = (list, fn) => list ? (fn ? list.filter(fn).length : list.length) : null;
+  const ind = [['Recordes Nacionais', null], ['Absolutos', isAbs], ['De categoria', r => !isAbs(r)], ['Em Seleção Nacional', r => r.quem === 'Seleção Nacional'], ['Em clube', r => r.quem === 'Clube'], ['Em seleção territorial', r => r.quem === 'Seleção Territorial'],
+    ['Piscina 50 m', r => r.pool === 'P50'], ['Piscina 25 m', r => r.pool === 'P25'], ['Masculinos', r => r.sex === 'M'], ['Femininos', r => r.sex === 'F'], ['Individuais', r => !relay(r)], ['Estafetas', relay]];
+  const ih = ['Indicador', 'N.º'].concat(pp ? [pp, 'Variação'] : []);
+  head(s2, 4, ih);
+  let y = 5;
+  ind.forEach(([l, fn]) => { const v = cnt(recs, fn); const row = [l, v]; if (pp) { const pv = cnt(prev, fn); row.push(pv, v - pv); } s2.getRow(y).values = row; if (pp) s2.getCell(y, 4).numFmt = '+0;-0;0'; y++; });
+  const nHold = new Set(recs.filter(r => !relay(r)).flatMap(r => r.athleteIds || [])).size;
+  const hrow = ['Recordistas (provas individuais)', nHold]; if (pp) { const ph = new Set(prev.filter(r => !relay(r)).flatMap(r => r.athleteIds || [])).size; hrow.push(ph, nHold - ph); } s2.getRow(y).values = hrow; if (pp) s2.getCell(y, 4).numFmt = '+0;-0;0'; y++;
+  zebra(s2, 5, y - 1, ih.length); center(s2, 5, y - 1, [2, 3, 4]); s2.getRow(5).font = { name: 'Calibri', bold: true, color: { argb: NAVY } };
+  y += 1; sect(s2, y++, 'Por categoria');
+  const cats = ['Absoluto', 'Sénior', 'Júnior', 'Juvenil', 'Infantil'];
+  const catOf = r => r.category || (isAbs(r) ? 'Absoluto' : 'Sem categoria');
+  const catList = cats.concat([...new Set(recs.map(catOf))].filter(c => !cats.includes(c)).sort()).filter(c => recs.some(r => catOf(r) === c));
+  head(s2, y, ['Categoria', 'Total', 'Absolutos', 'Em Seleção Nacional', 'P50', 'P25']); const c0 = ++y;
+  catList.forEach(c => { const l = recs.filter(r => catOf(r) === c); s2.getRow(y++).values = [c, l.length, cnt(l, isAbs), cnt(l, r => r.quem === 'Seleção Nacional'), cnt(l, r => r.pool === 'P50'), cnt(l, r => r.pool === 'P25')]; });
+  if (y > c0) { zebra(s2, c0, y - 1, 6); center(s2, c0, y - 1, [2, 3, 4, 5, 6]); } else s2.getCell(y++, 1).value = 'Sem dados';
+  y += 1; sect(s2, y++, 'Por estilo');
+  head(s2, y, ['Estilo', 'Total', 'Absolutos', 'Em Seleção Nacional', 'P50', 'P25']); const e0 = ++y;
+  const stOf = r => (C.parseEvent(r.event) || {}).stroke || '—';
+  ['Livres', 'Costas', 'Bruços', 'Mariposa', 'Estilos'].concat([...new Set(recs.map(stOf))].filter(s => !['Livres', 'Costas', 'Bruços', 'Mariposa', 'Estilos'].includes(s))).filter(s => recs.some(r => stOf(r) === s))
+    .forEach(s => { const l = recs.filter(r => stOf(r) === s); s2.getRow(y++).values = [s, l.length, cnt(l, isAbs), cnt(l, r => r.quem === 'Seleção Nacional'), cnt(l, r => r.pool === 'P50'), cnt(l, r => r.pool === 'P25')]; });
+  if (y > e0) { zebra(s2, e0, y - 1, 6); center(s2, e0, y - 1, [2, 3, 4, 5, 6]); } else s2.getCell(y++, 1).value = 'Sem dados';
+  y += 1; sect(s2, y++, 'Por mês');
+  head(s2, y, ['Mês', 'Total', 'Absolutos', 'Em Seleção Nacional', 'P50', 'P25']); const m0 = ++y;
+  const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  [...new Set(recs.filter(r => r.date).map(r => r.date.slice(0, 7)))].sort().forEach(m => { const l = recs.filter(r => (r.date || '').startsWith(m)); s2.getRow(y++).values = [MES[+m.slice(5, 7) - 1] + '/' + m.slice(0, 4), l.length, cnt(l, isAbs), cnt(l, r => r.quem === 'Seleção Nacional'), cnt(l, r => r.pool === 'P50'), cnt(l, r => r.pool === 'P25')]; });
+  if (y > m0) { zebra(s2, m0, y - 1, 6); center(s2, m0, y - 1, [2, 3, 4, 5, 6]); } else s2.getCell(y++, 1).value = 'Sem dados';
+  [30, 10, 11, 12, 8, 8].forEach((w, i) => s2.getColumn(i + 1).width = w);
+
+  /* 3 — Recordistas */
+  const hold = {};
+  recs.forEach(r => (r.athleteIds || []).forEach(id => { const o = hold[id] = hold[id] || { a: 0, c: 0, s: 0, e: 0, ev: new Set() }; if (relay(r)) { o.e++; return; } if (isAbs(r)) o.a++; else o.c++; if (r.quem === 'Seleção Nacional') o.s++; o.ev.add(r.event + ' ' + r.pool); }));
+  const hl = Object.entries(hold).map(([id, o]) => ({ a: C.athById(db, id), o })).filter(x => x.a).sort((x, y2) => (y2.o.a + y2.o.c) - (x.o.a + x.o.c) || y2.o.a - x.o.a || y2.o.e - x.o.e || x.a.name.localeCompare(y2.a.name));
+  const s3 = wb.addWorksheet('Recordistas', { views: [{ state: 'frozen', ySplit: 4, showGridLines: false }] });
+  title(s3, 'Recordistas', selTxt);
+  const RH = ['Nadador', 'Sexo', 'Clube', 'Absolutos', 'Categoria', 'Total individuais', 'Em Seleção Nacional', 'Em estafetas', 'Provas'];
+  head(s3, 4, RH);
+  hl.forEach((x, i) => s3.getRow(5 + i).values = [x.a.name, C.sexLabel(x.a.sex) || '', x.a.club || '', x.o.a || '', x.o.c || '', (x.o.a + x.o.c) || '', x.o.s || '', x.o.e || '', [...x.o.ev].join('; ')]);
+  [32, 11, 10, 10, 10, 11, 12, 10, 60].forEach((w, i) => s3.getColumn(i + 1).width = w);
+  if (hl.length) { center(s3, 5, 4 + hl.length, [2, 3, 4, 5, 6, 7, 8]); s3.autoFilter = { from: { row: 4, column: 1 }, to: { row: 4 + hl.length, column: RH.length } }; zebra(s3, 5, 4 + hl.length, RH.length); } else s3.getCell(5, 1).value = 'Sem recordistas nesta seleção.';
+
+  /* 4 — Evolução (todas as épocas/anos) */
+  const s4 = wb.addWorksheet('Evolução', { views: [{ showGridLines: false }] });
+  title(s4, 'Evolução por ' + (mode === 'ano' ? 'ano civil' : 'época'), 'Todos os registos' + (fl ? ' (sem o filtro da lista)' : '') + ' · Natação Pura');
+  head(s4, 4, [mode === 'ano' ? 'Ano' : 'Época', 'Total', 'Absolutos', 'Categoria', 'Seleção Nacional', 'Clube', 'Sel. Territorial', 'P50', 'P25']);
+  rs.evolution.forEach((e, i) => { const row = s4.getRow(5 + i); row.values = [e.period, e.total, e.absoluto, e.categoria, e.selecao, e.clube, e.territorial, e.p50, e.p25]; if (e.period === period) row.font = { name: 'Calibri', bold: true, color: { argb: NAVY } }; });
+  if (rs.evolution.length) { zebra(s4, 5, 4 + rs.evolution.length, 9); center(s4, 5, 4 + rs.evolution.length, [2, 3, 4, 5, 6, 7, 8, 9]); }
+  [12, 8, 10, 10, 15, 8, 13, 7, 7].forEach((w, i) => s4.getColumn(i + 1).width = w);
+
+  return new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
 function safe(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 60); }
 
 /* ---------- Excel ---------- */
@@ -3490,7 +3595,7 @@ function rpAnalysisReport(db, d) {
   blocks.push({ t: 'p', text: 'Fontes: recordes pessoais e pontos do SwimRankings' + (d.fetched ? ' (lidos a ' + d.fetched + ')' : '') + '; marcas dos resultados internacionais registados; recordes nacionais em vigor; ' + d.std + '.', small: true, muted: true });
   return { title: 'Análise de recordes pessoais', file: 'Analise_RP_' + safe(a.name), blocks, landscape: false };
 }
-root.Reports = { rpAnalysisReport, srStatusReport, currentRecordsReport, competicoesReport, recordsReport, nadadoresReport, cvShortReport, synthesisPeriod, LEGEND, convocatoriaReport, convTitle, convDaysList, ptDateRange, estagiosReport, staffReport, placeCell, competitionReport, periodReport, cvReport, recordsReport, blocksToXlsx, fullWorkbook, periodLabel, safe, athName, SUM_HEAD, sumRow, RES_HEAD, resRow };
+root.Reports = { recordsWorkbook, recordsFile, rpAnalysisReport, srStatusReport, currentRecordsReport, competicoesReport, recordsReport, nadadoresReport, cvShortReport, synthesisPeriod, LEGEND, convocatoriaReport, convTitle, convDaysList, ptDateRange, estagiosReport, staffReport, placeCell, competitionReport, periodReport, cvReport, recordsReport, blocksToXlsx, fullWorkbook, periodLabel, safe, athName, SUM_HEAD, sumRow, RES_HEAD, resRow };
 })(this);
 </script>
 <script>/* Aplicação — Resultados Internacionais FPN */
@@ -3984,21 +4089,26 @@ function viewNadador(main, id) {
 
 /* ---------- Recordes ---------- */
 function viewRecordes(main) {
-  const top = h('div', '<h1>Recordes Nacionais obtidos</h1>', 'vhead'); top.appendChild(periodControls(route)); main.appendChild(top);
+  const top = h('div', '<h1>Recordes Nacionais obtidos</h1>', 'vhead'); const pc = periodControls(route);
+  const xb = h('button', '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 14.5V17h12v-2.5"/></svg> Exportar Excel', 'pri xls'); xb.title = 'Excel com os recordes da seleção (' + R.periodLabel(ui.mode, ui.period) + '), resumo, recordistas e evolução';
+  xb.onclick = () => recXlsx(); pc.appendChild(xb); top.appendChild(pc); main.appendChild(top);
   dashRecordes(main);
   const rs = C.recordsSummary(db, ui.mode, ui.period);
   const kv = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => '<div class="kvr"><span>' + esc(k) + '</span><b>' + v + '</b></div>').join('');
   main.appendChild(h('div', '<div class="card"><h3>Total</h3><div class="big">' + rs.recs.length + '</div></div><div class="card"><h3>Por tipo</h3>' + kv(rs.byType) + '</div><div class="card"><h3>Por contexto</h3>' + kv(rs.byQuem) + '</div><div class="card"><h3>Por piscina</h3>' + kv(rs.byPool) + '</div><div class="card"><h3>Por categoria</h3>' + kv(rs.byCat) + '</div>', 'cards'));
   const ev = h('section', '<div class="shead"><h2>Evolução por ' + (ui.mode === 'ano' ? 'ano civil' : 'época') + '</h2>' + exportBar('rec', 'Relatório de recordes') + '</div>' + table([ui.mode === 'ano' ? 'Ano' : 'Época', 'Total', 'Absolutos', 'Categoria', 'Seleção Nacional', 'Clube', 'Sel. Territorial', 'P50', 'P25'],
     rs.evolution.map(e => tr([e.period, '<b>' + e.total + '</b>', e.absoluto, e.categoria, e.selecao, e.clube, e.territorial, e.p50, e.p25], '', [1, 2, 3, 4, 5, 6, 7, 8])), { num: [1, 2, 3, 4, 5, 6, 7, 8] }));
-  main.appendChild(ev); bindExport('rec', () => R.recordsReport(db, ui.mode, ui.period, { quem: $('#rquem') ? $('#rquem').value : '', tipo: $('#rtype') ? $('#rtype').value : '', q: $('#rq') ? $('#rq').value.trim() : '' }));
+  const recF = () => ({ quem: $('#rquem') ? $('#rquem').value : '', tipo: $('#rtype') ? $('#rtype').value : '', q: $('#rq') ? $('#rq').value.trim() : '' });
+  const recXlsx = async () => { try { const f = recF(); download(await R.recordsWorkbook(db, ui.mode, ui.period, f), R.recordsFile(ui.mode, ui.period, f)); } catch (e) { console.error(e); toast('Erro na exportação: ' + e.message, true); } };
+  main.appendChild(ev); bindExport('rec', () => R.recordsReport(db, ui.mode, ui.period, recF()));
+  $('[data-exp="rec"] [data-fmt="xlsx"]').onclick = () => recXlsx();
   const cri = db.meta.currentRecordsInfo;
   main.appendChild(h('div', '<label class="filebtn pri">Importar recordes em vigor (LENEX .lxf/.lef ou Excel)<input type="file" id="cr_imp" accept=".lxf,.lef,.xml,.xlsx" multiple></label><button id="rn_rev">Possíveis RN por confirmar (' + C.rnPending(db).length + ')</button><span class="muted">' + ((db.currentRecords || []).length ? (db.currentRecords.length + ' recordes em vigor' + (cri && cri.updated ? ' · tabela FPN de ' + D(cri.updated) : '')) : 'Sem tabela em vigor: a deteção de possíveis RN usa o histórico de recordes') + '</span>', 'toolbar'));
   $('#rn_rev').onclick = () => rnReview();
   $('#cr_imp').onchange = async e => { const files = [...e.target.files]; if (!files.length) return; try { const msg = await importRecordFiles(files); toast(msg); route(); } catch (err) { toast(err.message, true); } };
   if ((db.currentRecords || []).length) main.appendChild(h('section', '<div class="shead"><h2>Recordes Nacionais em vigor (' + db.currentRecords.length + ')</h2><a class="btn pri" href="#recvigor">Consultar todos os recordes em vigor →</a></div>'));
   const lst = h('details', '', 'reclist'); lst.innerHTML = '<summary>Lista de recordes (' + rs.recs.length + ')</summary>';
-  const lst0 = h('section', '<div class="shead"><h2>Lista (' + rs.recs.length + ')</h2><div class="toolbar"><input id="rq" placeholder="Filtrar…">' + sel('rquem', C.RN_QUEM, '', 'Todos os contextos') + sel('rtype', ['Absoluto', 'Categoria'], '', 'Todos os tipos') + '<button id="addrec" class="pri">Novo recorde</button></div></div><div id="rlist"></div>');
+  const lst0 = h('section', '<div class="shead"><h2>Lista (' + rs.recs.length + ')</h2><div class="toolbar"><input id="rq" placeholder="Filtrar…">' + sel('rquem', C.RN_QUEM, '', 'Todos os contextos') + sel('rtype', ['Absoluto', 'Categoria'], '', 'Todos os tipos') + '<button id="recxl" title="Excel com os recordes desta lista (seleção e filtros atuais)">Excel desta lista</button><button id="addrec" class="pri">Novo recorde</button></div></div><div id="rlist"></div>');
   lst.appendChild(lst0); main.appendChild(lst);
   const draw = () => {
     const q = C.norm($('#rq').value), qq = $('#rquem').value, ty = $('#rtype').value;
@@ -4009,7 +4119,7 @@ function viewRecordes(main) {
     $$('[data-dl]', lst).forEach(b => b.onclick = () => { if (confirm('Apagar este recorde?')) { db.records = db.records.filter(x => x.id !== b.dataset.dl); save('del-record'); route(); } });
   };
   $('#rq').oninput = draw; $('#rquem').onchange = draw; $('#rtype').onchange = draw; draw();
-  $('#addrec').onclick = () => recordForm(null);
+  $('#addrec').onclick = () => recordForm(null); $('#recxl').onclick = () => recXlsx();
 }
 function recordForm(r) {
   const v = r || { date: new Date().toISOString().slice(0, 10), classe: '', event: '', holder: '', time: null, club: '', place: '', pool: 'P50', type: 'Categoria', quem: 'Clube', compId: null, notes: '' };
