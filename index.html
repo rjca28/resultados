@@ -269,6 +269,17 @@ a.btn.gold{background:var(--rope);border-color:var(--rope);color:var(--navy)}a.b
 button.xls{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .cards>.card .kvr{color:#DCE6F0;border-bottom-color:rgba(255,255,255,.16);font-size:13px}
 .cards>.card .kvr b{color:#fff;font-variant-numeric:tabular-nums}
+/* Backup no Google Drive — aviso fixo e escolha de versão */
+#bkbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:12px;max-width:min(880px,calc(100vw - 32px));padding:10px 12px 10px 16px;background:var(--navy);color:#EAF1F7;border-radius:12px;box-shadow:0 10px 30px rgba(15,35,65,.28);border-bottom:3px solid var(--rope);font-size:13.5px;line-height:1.35}
+#bkbar svg{flex:none;color:var(--rope)}
+#bkbar span{flex:1}
+#bkbar button{flex:none;white-space:nowrap}
+#bkbar .lnk{color:#C9D7E6}
+.bkc-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.bkc-grid .card h3{margin:0 0 6px}
+.bkc-grid .big2{font-size:22px;font-weight:700;color:var(--navy);font-variant-numeric:tabular-nums}
+.modal.bkc .mfoot{flex-wrap:wrap}
+@media (max-width:700px){#bkbar{flex-wrap:wrap}.bkc-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -3619,6 +3630,7 @@ const IDB = {
 let saveTimer = null;
 function save(action, detail) {
   if (action) C.logChange(db, action, detail || '');
+  if (action && !/^(init|bk-folder|backup|cr-sync|std-seed)$/.test(action)) db.meta.updated = new Date().toISOString();
   if (action && !/^sr-|^edit-athlete|^bulk|^backup|^cr-sync/.test(action)) { try { const up = C.syncCurrentRecords(db); if (up.length) { C.logChange(db, 'cr-sync', up.length + ' recordes em vigor'); setTimeout(() => toast('Tabela de recordes em vigor atualizada: ' + up.length + ' recorde(s) — ' + up.slice(0, 3).map(u => u.entry.event + ' ' + u.entry.pool + ' ' + (u.entry.age ? u.entry.age + ' anos' : 'Abs')).join('; ') + (up.length > 3 ? '…' : '')), 400); } } catch (e) { console.error(e); } }
   clearTimeout(saveTimer);
   saveTimer = setTimeout(async () => { try { await IDB.set('db', JSON.stringify(db)); $('#savestate').textContent = 'Gravado ' + new Date().toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }); if (typeof bkRun === 'function') bkRun(false); } catch (e) { toast('Erro ao gravar: ' + e.message, true); } }, 250);
@@ -4320,8 +4332,10 @@ function viewBackup(main) {
   main.appendChild(h('div', '<h1>Backup e definições</h1>', 'vhead'));
   const lb = db.meta.lastBackup;
   main.appendChild(h('section', '<div class="grid2">' +
-    '<div class="card"><h3>Backup automático — Google Drive</h3><p class="muted">Escolha a pasta <b>REGISTOS RESULTADOS FPN</b> dentro da unidade do Google Drive no computador (Google Drive para computador). A partir daí a ferramenta grava um ficheiro por dia nessa pasta, atualizado no máximo a cada 10 minutos de trabalho, e mantém os últimos 60 dias.</p><p>' + (db.meta.autoBackupFolder ? 'Pasta: <b>' + esc(db.meta.autoBackupFolder) + '</b>' + (db.meta.lastAutoBackup ? ' · último backup automático: ' + new Date(db.meta.lastAutoBackup).toLocaleString('pt-PT') : '') : '<span class="warn">Ainda não configurado.</span>') + '</p><div class="btns"><button id="bk_dir" class="pri">' + (db.meta.autoBackupFolder ? 'Alterar pasta' : 'Escolher pasta') + '</button>' + (db.meta.autoBackupFolder ? '<button id="bk_now">Fazer backup agora</button>' : '') + '</div></div>' +
-    '<div class="card"><h3>Backup completo</h3><p class="muted">Um ficheiro JSON com toda a informação (incluindo o estacionário). Guarde-o no OneDrive/Drive. Último: <b>' + (lb ? new Date(lb).toLocaleString('pt-PT') : 'nunca') + '</b></p><div class="btns"><button id="bk_json" class="pri">Descarregar backup (.json)</button><button id="bk_xl">Base completa em Excel</button></div></div>' +
+    '<div class="card bkdrive"><h3>Backup no Google Drive</h3><p class="muted">Pasta <b>' + esc(BK_FOLDER) + '</b> do Google Drive para computador. Cada backup grava o ficheiro <b>' + esc(BK_FILE) + '</b> e substitui o anterior. Ao abrir a ferramenta, e sempre que volta a esta janela, é carregado o backup mais recente da pasta. Se o backup tiver sido feito noutro computador e este também tiver alterações, a ferramenta pergunta qual manter.</p>' +
+      '<p>' + (bkDir ? 'Pasta ligada: <b>' + esc(bkDir.name) + '</b>' + (bkSync && bkSync.at ? ' · última sincronização: <b>' + bkWhen(bkSync.at) + '</b>' : '') + (bkState === 'perm' ? ' · <span class="warn">falta autorizar o acesso</span>' : bkState === 'hold' ? ' · <span class="warn">em pausa: escolha a versão a manter</span>' : bkState === 'err' ? ' · <span class="warn">' + esc(bkErr) + '</span>' : '') : '<span class="warn">Pasta ainda não ligada neste computador.</span>') + '</p>' +
+      '<div class="btns"><button id="bk_now" class="pri">Fazer backup agora</button><button id="bk_load">Carregar o backup do Drive</button><button id="bk_dir">' + (bkDir ? 'Alterar pasta' : 'Escolher pasta') + '</button></div><div id="bk_old"></div></div>' +
+    '<div class="card"><h3>Cópia e base completa</h3><p class="muted">Cópia do backup (JSON, com o estacionário) para guardar noutro sítio, e toda a base num livro Excel. Último backup: <b>' + (lb ? new Date(lb).toLocaleString('pt-PT') : 'nunca') + '</b></p><div class="btns"><button id="bk_json">Descarregar cópia (.json)</button><button id="bk_xl">Base completa em Excel</button></div></div>' +
     '<div class="card"><h3>Restaurar</h3><p class="muted">Substitui todos os dados atuais pelo conteúdo do backup. Faça antes um backup do estado atual.</p><input type="file" id="bk_in" accept=".json"></div>' +
     '<div class="card"><h3>Exportar no formato das folhas originais</h3><p class="muted">Resultados, Resumo Resultados e Recordes Nacionais, com as mesmas colunas do ficheiro "Resultados SN", para o período escolhido.</p><div id="bk_per"></div><div class="btns"><button id="bk_legacy">Descarregar Excel</button></div></div>' +
     '<div class="card"><h3>Estacionário (Word e PDF)</h3><p class="muted">Carregue o .docx do último comunicado FPN (com a Real Seguros no rodapé). Os relatórios Word usam esse ficheiro como base; os PDF usam as imagens do cabeçalho e do rodapé.</p><input type="file" id="lh_in" accept=".docx"><div id="lh_info"></div></div>' +
@@ -4331,11 +4345,30 @@ function viewBackup(main) {
     '</div>'));
   const pc = periodControls(() => { route(); }); $('#bk_per').appendChild(pc);
   $('#bk_dir').onclick = () => bkChoose();
-  if ($('#bk_now')) $('#bk_now').onclick = async () => { await bkRun(true); toast('Backup gravado na pasta.'); route(); };
+  $('#bk_now').onclick = async () => {
+    if (!bkDir) { await bkChoose(); return; }
+    bkHold = false; const r = await bkSyncNow({ ask: true, force: true, resolve: true });
+    if (r === 'written' || r === 'ok') toast('Backup gravado no Drive («' + bkDir.name + '»).'); else if (r === 'loaded') toast('O Drive tinha um backup mais recente, que foi carregado.'); else if (r === 'perm') toast('Sem autorização para gravar na pasta.', true);
+    route();
+  };
+  $('#bk_load').onclick = async () => {
+    if (!bkDir) { await bkChoose(); return; }
+    if (!(await bkPerm(true))) { toast('Sem autorização para ler a pasta.', true); return; }
+    try { const r = await bkRemote(); if (!r) { toast('A pasta ainda não tem backup.', true); return; } const p = await bkRead(r);
+      if (bkDirty() && !confirm('Carregar o backup do Drive de ' + bkWhen(p.exported || new Date(r.file.lastModified).toISOString()) + '? As alterações deste computador que ainda não estão no Drive serão substituídas.')) return;
+      bkHold = false; bkBusy = true; try { await bkLoad(p, r); } finally { bkBusy = false; bkBadge(); bkBanner(); }
+    } catch (e) { toast('Erro: ' + e.message, true); }
+  };
+  if (bkDir) bkPerm(false).then(ok => ok && bkLegacyFiles()).then(old => {
+    if (!old || !old.length || !$('#bk_old')) return;
+    $('#bk_old').innerHTML = '<p class="muted"><small>A pasta ainda tem ' + old.length + ' backup' + (old.length === 1 ? '' : 's') + ' diário' + (old.length === 1 ? '' : 's') + ' do formato anterior (' + esc(old[0].slice(AUTO_PREFIX.length, -5)) + (old.length > 1 ? ' a ' + esc(old[old.length - 1].slice(AUTO_PREFIX.length, -5)) : '') + ').</small> <button class="lnk danger" id="bk_oldrm">apagar</button></p>';
+    $('#bk_oldrm').onclick = async () => { if (!confirm('Apagar os ' + old.length + ' ficheiros de backup diário antigos da pasta «' + bkDir.name + '»? O backup atual (' + BK_FILE + ') fica. Os ficheiros apagados vão para o lixo do Google Drive.')) return;
+      let n = 0; for (const f of old) { try { await bkDir.removeEntry(f); n++; } catch (e) {} } toast(n + ' ficheiro(s) antigo(s) apagado(s).'); route(); };
+  }).catch(() => {});
   $('#bk_json').onclick = async () => {
     const payload = { app: 'FPN-Resultados-Internacionais', exported: new Date().toISOString(), db, letterhead };
     download(new Blob([JSON.stringify(payload)], { type: 'application/json' }), 'FPN_Resultados_Internacionais_backup_' + stamp() + '.json');
-    db.meta.lastBackup = new Date().toISOString(); save('backup'); backupBadge(); route();
+    backupBadge();
   };
   $('#bk_xl').onclick = async () => download(await R.fullWorkbook(db, 'epoca', '*', false), 'FPN_Resultados_Internacionais_base_' + stamp() + '.xlsx');
   $('#bk_legacy').onclick = async () => download(await R.fullWorkbook(db, ui.mode, ui.period, true), 'Resultados_SN_' + R.safe(R.periodLabel(ui.mode, ui.period)) + '.xlsx');
@@ -4362,8 +4395,8 @@ function viewBackup(main) {
   $('#lh_in').onchange = async e => { const f = e.target.files[0]; if (!f) return; try { letterhead = await LH.parseLetterhead(await f.arrayBuffer()); await IDB.set('letterhead', letterhead); save('letterhead', f.name); toast('Estacionário carregado.'); lhInfo(); } catch (err) { console.error(err); toast('Não foi possível ler o .docx: ' + err.message, true); } };
   $('#st_month').onchange = e => { db.meta.seasonStartMonth = +e.target.value; save('settings'); toast('Início da época atualizado.'); };
   $('#st_nat').onchange = e => { db.meta.nation = e.target.value.toUpperCase(); save('settings'); };
-  $('#bk_seed').onclick = async () => { if (!confirm('Repor os dados iniciais importados dos ficheiros 2025 e 2026? Os dados atuais serão substituídos.')) return; db = C.migrate(JSON.parse($('#seed').textContent)); save('reset-seed'); go('painel'); };
-  $('#bk_wipe').onclick = () => { if (prompt('Para apagar tudo escreva APAGAR') !== 'APAGAR') return; db = C.emptyDB(); save('wipe'); go('painel'); };
+  $('#bk_seed').onclick = async () => { if (!confirm('Repor os dados iniciais importados dos ficheiros 2025 e 2026? Os dados atuais serão substituídos' + (bkDir ? ' e, dentro de um minuto, também o backup do Google Drive' : '') + '.')) return; db = C.migrate(JSON.parse($('#seed').textContent)); save('reset-seed'); go('painel'); };
+  $('#bk_wipe').onclick = () => { if (prompt('Para apagar tudo' + (bkDir ? ' (incluindo, dentro de um minuto, o backup do Google Drive)' : '') + ' escreva APAGAR') !== 'APAGAR') return; db = C.emptyDB(); save('wipe'); go('painel'); };
 }
 
 /* ---------- gráficos (Chart.js) ---------- */
@@ -5122,43 +5155,152 @@ function enhanceTables(root) {
   });
 }
 
-/* Backup automático para a pasta do Google Drive (Google Drive para computador) */
+/* Backup no Google Drive — pasta «REGISTOS RESULTADOS FPN» sincronizada pelo Google Drive para computador.
+   Um único ficheiro, substituído em cada backup. Ao abrir (e ao voltar à janela) carrega o backup mais recente da pasta;
+   nunca grava por cima de um backup feito noutro computador sem perguntar. */
 const AUTO_PREFIX = 'FPN_Resultados_Internacionais_';
-let bkDir = null, bkLast = 0, bkBusy = false;
-async function bkInit() { try { bkDir = await IDB.get('bkdir') || null; } catch (e) { bkDir = null; } bkBadge(); }
+const BK_FILE = 'FPN_Resultados_Internacionais_backup.json';
+const BK_FOLDER = 'REGISTOS RESULTADOS FPN';
+const BK_EVERY = 45000;
+let bkDir = null, bkSync = null, bkBusy = false, bkHold = false, bkTimer = null, bkLastCheck = 0, bkState = '', bkErr = '', bkBarOff = false;
+async function bkInit() {
+  try { bkDir = await IDB.get('bkdir') || null; } catch (e) { bkDir = null; }
+  try { bkSync = await IDB.get('bksync') || null; } catch (e) { bkSync = null; }
+  bkState = bkDir ? '' : 'nodir';
+  bkBadge();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { if (Date.now() - bkLastCheck > 15000) bkSyncNow({}); }
+    else if (bkDirty()) bkSyncNow({});
+  });
+}
 async function bkPerm(ask) {
   if (!bkDir) return false;
   try { let p = await bkDir.queryPermission({ mode: 'readwrite' }); if (p !== 'granted' && ask) p = await bkDir.requestPermission({ mode: 'readwrite' }); return p === 'granted'; } catch (e) { return false; }
 }
-async function bkChoose() {
-  if (!window.showDirectoryPicker) { toast('Este browser não permite gravar numa pasta. Use o Chrome ou o Edge.', true); return; }
-  try { const d = await window.showDirectoryPicker({ id: 'fpn-backup', mode: 'readwrite' }); bkDir = d; await IDB.set('bkdir', d); db.meta.autoBackupFolder = d.name; save('bk-folder', d.name); await bkRun(true); route(); }
-  catch (e) { if (e.name !== 'AbortError') toast('Não foi possível usar a pasta: ' + e.message, true); }
+function bkDirty() { return !!db && (db.meta.updated || '') !== ((bkSync && bkSync.updated) || ''); }
+function bkPristine() { return !db.meta.updated && !db.meta.lastAutoBackup && !db.meta.lastBackup; }
+function bkWhen(iso) { return iso ? new Date(iso).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—'; }
+/* backup atual na pasta: o ficheiro único; se ainda não existir, o backup diário mais recente do formato anterior */
+async function bkRemote() {
+  try { const fh = await bkDir.getFileHandle(BK_FILE); return { name: BK_FILE, file: await fh.getFile() }; } catch (e) { if (e.name !== 'NotFoundError' && e.name !== 'TypeError') throw e; }
+  let last = null; for await (const [n, hd] of bkDir.entries()) if (hd.kind === 'file' && n.startsWith(AUTO_PREFIX) && /\d{4}-\d{2}-\d{2}\.json$/.test(n) && (!last || n > last.n)) last = { n, hd };
+  return last ? { name: last.n, legacy: true, file: await last.hd.getFile() } : null;
 }
-async function bkRun(force) {
-  if (!bkDir || bkBusy) return;
-  if (!force && Date.now() - bkLast < 10 * 60000) return;
-  if (!(await bkPerm(!!force))) { bkBadge(); return; }
-  bkBusy = true;
+async function bkLegacyFiles() { const out = []; if (!bkDir) return out; for await (const [n, hd] of bkDir.entries()) if (hd.kind === 'file' && n.startsWith(AUTO_PREFIX) && /\d{4}-\d{2}-\d{2}\.json$/.test(n)) out.push(n); return out.sort(); }
+async function bkRead(r) {
+  const p = JSON.parse(await r.file.text()); const d = p && (p.db || p);
+  if (!d || !d.results || !d.athletes) throw new Error('o ficheiro ' + r.name + ' não é um backup desta ferramenta');
+  return p.db ? p : { exported: null, db: d };
+}
+async function bkWrite() {
+  const exported = new Date().toISOString();
+  if (!db.meta.updated) db.meta.updated = exported;
+  db.meta.lastBackup = exported; db.meta.lastAutoBackup = exported;
+  const fh = await bkDir.getFileHandle(BK_FILE, { create: true });
+  const w = await fh.createWritable(); await w.write(JSON.stringify({ app: 'FPN-Resultados-Internacionais', exported, db, letterhead })); await w.close();
+  const f = await fh.getFile();
+  bkSync = { stamp: exported, updated: db.meta.updated, mtime: f.lastModified, size: f.size, at: exported };
+  await IDB.set('bksync', bkSync); try { await IDB.set('db', JSON.stringify(db)); } catch (e) {}
+  bkState = 'ok'; bkErr = ''; if (typeof backupBadge === 'function') backupBadge();
+}
+async function bkLoad(p, r) {
+  db = C.migrate(p.db);
+  if (!db.meta.updated) db.meta.updated = p.exported || new Date(r.file.lastModified).toISOString();
+  if (p.letterhead) { try { let l = p.letterhead; if (l.v !== 3 && l.docx) l = await LH.parseLetterhead(LH.bytesFromB64(l.docx).buffer); letterhead = l; await IDB.set('letterhead', letterhead); } catch (e) { console.warn(e); } }
+  await IDB.set('db', JSON.stringify(db));
+  bkSync = { stamp: p.exported || null, updated: db.meta.updated, mtime: r.file.lastModified, size: r.file.size, at: new Date().toISOString() };
+  await IDB.set('bksync', bkSync);
+  bkState = 'ok'; bkErr = '';
+  ui.period = C.currentPeriod(db, ui.mode); document.body.classList.toggle('pool', !!db.meta.poolMode);
+  route();
+  toast('Carregado o backup do Drive de ' + bkWhen(p.exported || new Date(r.file.lastModified).toISOString()) + '.');
+}
+/* verifica a pasta e decide: carregar, gravar ou perguntar */
+async function bkSyncNow(o) {
+  o = o || {};
+  if (!bkDir) { bkState = 'nodir'; bkBanner(); return 'nodir'; }
+  if (bkBusy) return 'busy';
+  if (bkHold && !o.resolve) return 'hold';
+  if (!(await bkPerm(!!o.ask))) { bkState = 'perm'; bkBadge(); bkBanner(); return 'perm'; }
+  bkBusy = true; bkLastCheck = Date.now(); clearTimeout(bkTimer); bkTimer = null;
+  let res = 'ok';
   try {
-    const day = new Date().toISOString().slice(0, 10);
-    const fh = await bkDir.getFileHandle(AUTO_PREFIX + day + '.json', { create: true });
-    const w = await fh.createWritable(); await w.write(JSON.stringify({ app: 'FPN-Resultados-Internacionais', exported: new Date().toISOString(), db, letterhead })); await w.close();
-    bkLast = Date.now(); db.meta.lastBackup = new Date().toISOString(); db.meta.lastAutoBackup = db.meta.lastBackup;
-    const names = []; for await (const [n] of bkDir.entries()) if (n.startsWith(AUTO_PREFIX) && n.endsWith('.json')) names.push(n);
-    names.sort(); for (const n of names.slice(0, Math.max(0, names.length - 60))) { try { await bkDir.removeEntry(n); } catch (e) {} }
-    try { await IDB.set('db', JSON.stringify(db)); } catch (e) {}
-  } catch (e) { console.warn('backup automático', e); }
-  bkBusy = false; bkBadge();
+    const r = await bkRemote();
+    if (!r) { await bkWrite(); res = 'written'; }
+    else {
+      let p = null, same = false;
+      if (bkSync && r.file.lastModified === bkSync.mtime && r.file.size === bkSync.size) same = true;
+      else { p = await bkRead(r); if (bkSync && p.exported && p.exported === bkSync.stamp) { same = true; bkSync.mtime = r.file.lastModified; bkSync.size = r.file.size; await IDB.set('bksync', bkSync); } }
+      if (same) { if (bkDirty() || o.force || r.legacy) { await bkWrite(); res = 'written'; } else bkState = 'ok'; }
+      else if (!bkSync && bkPristine()) { await bkLoad(p, r); res = 'loaded'; }
+      else if (!bkSync && db.meta.lastAutoBackup && p.exported && p.exported <= db.meta.lastAutoBackup) { await bkWrite(); res = 'written'; }
+      else if (bkSync && !bkDirty()) { await bkLoad(p, r); res = 'loaded'; }
+      else { bkHold = true; bkState = 'hold'; res = 'conflict'; setTimeout(() => bkConflict(p, r), 0); }
+    }
+  } catch (e) { console.warn('backup Drive', e); bkState = 'err'; bkErr = e.message || String(e); res = 'err'; }
+  bkBusy = false; bkBadge(); bkBanner();
+  return res;
+}
+/* compatibilidade: chamado após cada gravação local */
+function bkRun(force) {
+  if (force) return bkSyncNow({ ask: true, force: true });
+  if (!bkDir || bkTimer) return;
+  bkTimer = setTimeout(() => { bkTimer = null; bkSyncNow({}); }, BK_EVERY);
+}
+function bkConflict(p, r) {
+  if ($('.modal.bkc')) return;
+  const cnt = d => (d.results || []).length + ' resultados · ' + (d.athletes || []).length + ' nadadores · ' + (d.competitions || []).length + ' competições · ' + (d.records || []).length + ' recordes';
+  const rd = p.exported || new Date(r.file.lastModified).toISOString();
+  const ld = db.meta.updated || db.meta.lastAutoBackup || db.meta.lastBackup;
+  const m = h('div', '<div class="mbox"><div class="mhead"><h3>Escolha a versão a manter</h3></div><div class="mbody">' +
+    '<p>' + (bkSync ? 'O backup da pasta do Drive foi atualizado noutro computador e este computador também tem alterações que ainda não estão no Drive.' : 'A pasta do Drive já tem um backup e os dados deste computador nunca foram comparados com ele.') + '</p>' +
+    '<div class="bkc-grid"><div class="card"><h3>Backup do Drive</h3><div class="big2">' + bkWhen(rd) + '</div><p class="muted">' + cnt(p.db) + '</p></div>' +
+    '<div class="card"><h3>Este computador</h3><div class="big2">' + bkWhen(ld) + '</div><p class="muted">' + cnt(db) + '</p></div></div>' +
+    '<p class="muted"><small>A versão que não escolher continua recuperável durante algum tempo: o Google Drive guarda as versões anteriores do ficheiro (em drive.google.com, botão direito sobre o ficheiro › Informações do ficheiro › Gerir versões).</small></p></div>' +
+    '<div class="mfoot"><button class="later">Decidir mais tarde</button><button class="keep">Manter os dados deste computador</button><button class="pri load">Carregar o backup do Drive</button></div></div>', 'modal bkc');
+  document.body.appendChild(m);
+  const done = async fn => { m.remove(); bkHold = false; bkBusy = true; try { await fn(); } catch (e) { toast('Erro no backup: ' + e.message, true); bkState = 'err'; bkErr = e.message; } bkBusy = false; bkBadge(); bkBanner(); };
+  $('.load', m).onclick = () => done(() => bkLoad(p, r));
+  $('.keep', m).onclick = () => done(async () => { await bkWrite(); toast('O backup do Drive foi substituído pelos dados deste computador.'); });
+  $('.later', m).onclick = () => { m.remove(); bkBanner(); };
+}
+async function bkChoose() {
+  if (!window.showDirectoryPicker) { toast('Este browser não permite gravar numa pasta. Use o Chrome ou o Edge no computador.', true); return; }
+  let d;
+  try { d = await window.showDirectoryPicker({ id: 'fpn-backup', mode: 'readwrite' }); }
+  catch (e) { if (e.name !== 'AbortError') toast('Não foi possível usar a pasta: ' + e.message, true); return; }
+  if (d.name !== BK_FOLDER && !confirm('A pasta escolhida chama-se «' + d.name + '», não «' + BK_FOLDER + '». Usar mesmo assim?')) return;
+  let same = false; try { same = !!(bkDir && await bkDir.isSameEntry(d)); } catch (e) {}
+  bkDir = d; await IDB.set('bkdir', d);
+  if (!same) { bkSync = null; await IDB.set('bksync', null); }
+  bkHold = false; bkBarOff = false; db.meta.autoBackupFolder = d.name; save('bk-folder', d.name);
+  const r = await bkSyncNow({ ask: true });
+  if (r === 'written') toast('Backup gravado em «' + d.name + '».');
+  route();
 }
 function bkBadge() {
   const b = $('#bkauto'); if (!b) return;
   if (!bkDir) { b.style.display = 'none'; return; }
   b.style.display = '';
-  bkDir.queryPermission({ mode: 'readwrite' }).then(p => {
-    if (p === 'granted') { b.className = 'bk'; b.textContent = 'Backup automático ativo'; b.onclick = () => go('backup'); }
-    else { b.className = 'bk warn'; b.textContent = 'Retomar backup automático'; b.onclick = async () => { await bkRun(true); }; }
-  }).catch(() => {});
+  const st = { ok: ['bk', 'Drive ✓ ' + (bkSync && bkSync.at ? new Date(bkSync.at).toLocaleTimeString('pt-PT', { hour: '2-digit', minute: '2-digit' }) : '')], perm: ['bk warn', 'Drive: autorizar'], hold: ['bk warn', 'Drive: escolher versão'], err: ['bk warn', 'Drive: erro'] }[bkState] || ['bk', 'Drive'];
+  b.className = st[0]; b.textContent = st[1];
+  b.title = bkState === 'ok' ? 'Backup no Google Drive («' + bkDir.name + '»): sincronizado' + (bkDirty() ? ' · alterações recentes por gravar (até 1 min)' : '') : bkState === 'err' ? bkErr : '';
+  b.onclick = () => bkState === 'ok' ? go('backup') : bkSyncNow({ ask: true, resolve: true });
+}
+function bkBanner() {
+  let bar = $('#bkbar');
+  const show = !bkBarOff && window.showDirectoryPicker && (bkState === 'nodir' || bkState === 'perm' || bkState === 'hold' || bkState === 'err');
+  if (!show) { if (bar) bar.remove(); return; }
+  if (!bar) { bar = document.createElement('div'); bar.id = 'bkbar'; bar.setAttribute('role', 'status'); document.body.appendChild(bar); }
+  const txt = {
+    nodir: ['Ligue a pasta «' + BK_FOLDER + '» do Google Drive para o backup ser gravado lá e o último backup ser carregado sempre que abrir a ferramenta.', 'Escolher a pasta'],
+    perm: ['Para carregar o último backup do Drive e continuar a gravar, autorize o acesso à pasta «' + (bkDir ? bkDir.name : BK_FOLDER) + '». No pedido do Chrome escolha «Permitir em todas as visitas» para não voltar a perguntar.', 'Autorizar e carregar'],
+    hold: ['Backup em pausa: o Drive e este computador têm versões diferentes.', 'Escolher a versão'],
+    err: ['Não foi possível usar a pasta do Drive: ' + esc(bkErr) + '.', 'Tentar de novo']
+  }[bkState];
+  bar.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 15.5h9a3.5 3.5 0 0 0 .4-7 5 5 0 0 0-9.6-1A4 4 0 0 0 5.5 15.5z"/></svg><span>' + txt[0] + '</span><button class="pri" id="bkbar_go">' + txt[1] + '</button><button class="lnk" id="bkbar_x">Agora não</button>';
+  $('#bkbar_go').onclick = () => bkState === 'nodir' ? bkChoose() : bkSyncNow({ ask: true, resolve: true });
+  $('#bkbar_x').onclick = () => { bkBarOff = true; bar.remove(); };
 }
 /* ---------- Estágios ---------- */
 function viewEstagios(main) {
@@ -5916,12 +6058,13 @@ async function init() {
   if (!letterhead) { const l = $('#lhseed'); if (l && l.textContent.trim().length > 10) { try { const sd = JSON.parse(l.textContent); letterhead = sd.docxOnly ? await LH.parseLetterhead(LH.bytesFromB64(sd.docxOnly).buffer) : sd; letterhead.seedName = sd.name || ''; await IDB.set('letterhead', letterhead); } catch (e) { console.warn(e); } } }
   ui.period = C.currentPeriod(db, ui.mode);
   document.body.classList.toggle('pool', !!db.meta.poolMode);
-  await bkInit(); bkRun(false);
+  await bkInit();
   let tmr = null; new MutationObserver(() => { clearTimeout(tmr); tmr = setTimeout(() => enhanceTables($('#main')), 60); }).observe($('#main'), { childList: true, subtree: true });
   try { if (localStorage.getItem('fpn_side') === 'min') document.body.classList.add('sidemin'); } catch (e) { }
   const st = $('#sidetog'); if (st) st.onclick = () => { const m = document.body.classList.toggle('sidemin'); try { localStorage.setItem('fpn_side', m ? 'min' : ''); } catch (e) { } };
   window.addEventListener('hashchange', route);
   route();
+  bkSyncNow({});
 }
 window.FPNApp = { get db() { return db; }, route, srReadPaste: (h, t) => srReadPaste(h, t), srMissing: () => srMissingDialog(), srDbg: { search: a => srSearch(a), pick: (a, l) => srPickCandidate(a, l) }, exportReport, get letterhead() { return letterhead; } };
 document.addEventListener('DOMContentLoaded', () => { try { LH.makeIcons(); } catch (e) {} init(); });
