@@ -2272,12 +2272,22 @@ function recAgeFix(db, review, choices) {
     else r.classe = (shortEvent(r.event) + ' ' + abbr(it.category) + it.age + ' ' + (r.sex || '')).trim();
     r.category = it.category; r.age = it.ageLabel; r.ageFixed = new Date().toISOString(); fixed++;
   }
+  // official: Map crKey → valor oficial encontrado nos backups (para as entradas sem e.orig)
+  const official = review.official || new Map(); let pending = 0;
   for (const it of review.entries) {
-    const e = it.entry; if (!e.orig) continue;
-    Object.assign(e, e.orig); e.members = e.orig.members; e.athleteIds = e.orig.athleteIds;
-    delete e.orig; e.recordId = null; if (!e.updatedBy) delete e.updatedBy; restored++;
+    const e = it.entry; const o = e.orig || official.get(crKey(e));
+    if (!o) { pending++; continue; }
+    restoreEntry(e, o); restored++;
   }
-  return { fixed, deleted, restored, pending: review.entries.filter(x => !x.canRestore).length };
+  return { fixed, deleted, restored, pending };
+}
+function crKey(e) { return [e.list || '', e.event, e.sex, e.pool || 'P50', e.age || ''].join('|'); }
+/* repõe uma entrada da tabela em vigor com o valor oficial (de e.orig ou de uma cópia antiga da mesma entrada) */
+function restoreEntry(e, o) {
+  for (const f of ['time', 'date', 'city', 'meet', 'nation', 'holder', 'club', 'resultId', 'compId', 'updated']) e[f] = o[f] === undefined ? (f === 'time' ? e.time : (f === 'resultId' || f === 'compId' || f === 'date') ? null : '') : o[f];
+  e.members = (o.members || []).slice(); e.athleteIds = (o.athleteIds || []).slice();
+  if (o.updatedBy) e.updatedBy = o.updatedBy; else delete e.updatedBy;
+  delete e.recordId; delete e.orig;
 }
 function shortEvent(ev) { return String(ev || '').replace(' Livres', ' Liv').replace(' Costas', ' Cos').replace(' Bruços', ' Bru').replace(' Mariposa', ' Mar').replace(' Estilos', ' Est'); }
 function rnPending(db) {
@@ -2484,7 +2494,7 @@ const api = { STROKES, EVENTS, EVENTS_IND, EVENTS_REL, OLYMPIC, PHASES, MEDAL_PH
   parseEvent, eventLabel, eventSort, isOlympic, parsePlace, placeLabel, parseRecordClass, reorderName, titleCase, nameKey, nameScore,
   findAthlete, ensureAthlete, splitRelayMembers, matchMembers, isTeamName, emptyDB, migrate, logChange, compById, athById, guessPool,
   findCompetition, newCompetition, compPool, lookupRP, sheetRows, importLegacyRows, linkRecord, linkComitiva, enrich, summarize,
-  compResults, compSummary, periodsOf, periodChoices, shiftPeriod, seasonEndYear, ageRange, entryRange, recAgeReview, recAgeFix, inPeriod, athleteResults, athleteCV, recordsSummary, dashboard, parseLenex, parsePdfLines,
+  compResults, compSummary, periodsOf, periodChoices, shiftPeriod, seasonEndYear, ageRange, entryRange, recAgeReview, recAgeFix, crKey, restoreEntry, inPeriod, athleteResults, athleteCV, recordsSummary, dashboard, parseLenex, parsePdfLines,
   resultKey, recKey, nameSim, num, teamKey, rnByCat, compTier, selecaoSet, linkPeopleAll, validPersonName, cleanData, mergeAthleteInto, mergeCompInto, parseConvocatoria, parseConvocatorias, cleanDataV5, mergeAthleteInto: mergeAthleteInto, findAthlete, ensureAthlete, nameScore, nameKey, reorderName, stripMarks, applyConvocatoria, convSwimmers, convDays, ensurePerson, convOfComp, activitiesOfAthlete, staffSummary, parsePtDates, bodyChildren, tableRows, normRole, MESES, daysBetween, fillMissingRP, FORMATOS, nextPhase, currentRecordTable, rnCandidates, parseLenexRecords, mergeCurrentRecords, applyRecordToTable, syncCurrentRecords, recCategory, mixBase, ageAt, lxTime, rnPending, bumpEdition, duplicateEdition, prevPeriod, currentPeriod, prevEdition, GOAL_KEYS, goalStatus, alerts, ageAt };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Core = api;
 })(this);
@@ -5323,7 +5333,7 @@ async function bkLoad(p, r) {
 /* verifica a pasta e decide: carregar, gravar ou perguntar */
 async function bkSyncNow(o) {
   o = o || {};
-  if (!bkDir) { bkState = 'nodir'; bkBanner(); return 'nodir'; }
+  if (!bkDir) { bkState = 'nodir'; bkBanner(); setTimeout(recAgeAuto, 300); return 'nodir'; }
   if (bkBusy) return 'busy';
   if (bkHold && !o.resolve) return 'hold';
   if (!(await bkPerm(!!o.ask))) { bkState = 'perm'; bkBadge(); bkBanner(); return 'perm'; }
@@ -5344,6 +5354,7 @@ async function bkSyncNow(o) {
     }
   } catch (e) { console.warn('backup Drive', e); bkState = 'err'; bkErr = e.message || String(e); res = 'err'; }
   bkBusy = false; bkBadge(); bkBanner();
+  if (res === 'ok' || res === 'written' || res === 'loaded') setTimeout(recAgeAuto, 300);
   return res;
 }
 /* compatibilidade: chamado após cada gravação local */
@@ -5416,8 +5427,47 @@ function recAgeBox(main) {
   main.insertBefore(sec, main.children[1] || null);
   $('#age_rev').onclick = () => recAgeDialog();
 }
-function recAgeDialog() {
+/* valor oficial das entradas sem cópia guardada: procura-o nos backups antigos da pasta do Drive (o mais recente primeiro) */
+async function recAgeOfficial(entries) {
+  const need = new Map(); entries.filter(x => !x.entry.orig).forEach(x => need.set(C.crKey(x.entry), x.entry));
+  const found = new Map(); found.readable = false; if (!need.size) { found.readable = true; return found; }
+  if (!bkDir || !(await bkPerm(false))) return found;
+  const files = [];
+  try { for await (const [n, hd] of bkDir.entries()) if (hd.kind === 'file' && n !== BK_FILE && /^FPN_Resultados_Internacionais.*\.json$/i.test(n)) { try { files.push({ n, f: await hd.getFile() }); } catch (e) {} } } catch (e) { return found; }
+  found.readable = true;
+  files.sort((a, b) => b.f.lastModified - a.f.lastModified);
+  for (const x of files) {
+    if (found.size === need.size) break;
+    let cur; try { const p = JSON.parse(await x.f.text()); cur = ((p && p.db) || p || {}).currentRecords || []; } catch (e) { continue; }
+    for (const o of cur) {
+      if (!o || o.updatedBy === 'app' || !o.time) continue;
+      const k = C.crKey(o); const e = need.get(k); if (!e || found.has(k)) continue;
+      if (e.listUpdated && o.updated && o.updated !== e.listUpdated) continue;
+      found.set(k, Object.assign({}, o, { _file: x.n, _when: x.f.lastModified }));
+    }
+  }
+  return found;
+}
+/* corrige sozinha as entradas da tabela em vigor atualizadas no escalão errado (uma vez por sessão, quando consegue ler a pasta) */
+const recAgeTried = new Set(); let recAgeAutoBusy = false;
+async function recAgeAuto() {
+  if (recAgeAutoBusy) return; recAgeAutoBusy = true;
+  try {
+    const rv = C.recAgeReview(db); if (!rv.entries.length) return;
+    const keys = rv.entries.map(x => C.crKey(x.entry) + '#' + x.entry.time);
+    if (keys.every(k => recAgeTried.has(k))) return;
+    rv.official = await recAgeOfficial(rv.entries);
+    const out = C.recAgeFix(db, rv, {});
+    if (rv.official.readable) keys.forEach(k => recAgeTried.add(k));
+    if (!out.restored) return;
+    save('rec-age-fix', out.restored + ' entradas da tabela em vigor repostas');
+    route();
+    setTimeout(() => toast(out.restored + ' recorde' + (out.restored > 1 ? 's' : '') + ' em vigor corrigido' + (out.restored > 1 ? 's' : '') + ': voltaram ao valor oficial no escalão anterior e as marcas novas ficam no escalão certo (regra das idades).' + (out.pending ? ' ' + out.pending + ' sem valor oficial nos backups.' : '')), 500);
+  } catch (e) { console.error('regra das idades', e); } finally { recAgeAutoBusy = false; }
+}
+async function recAgeDialog() {
   const rv = C.recAgeReview(db); const sm = db.meta.seasonStartMonth;
+  rv.official = await recAgeOfficial(rv.entries);
   const per = d => C.periodOf(d, 'epoca', sm);
   const rows = rv.records.map(it => {
     const r = it.rec, e = it.entry; const ey = C.seasonEndYear(r.date, sm);
@@ -5428,13 +5478,13 @@ function recAgeDialog() {
       '<td><b>' + it.age + ' anos</b><br><small class="muted">faz ' + it.age + ' em ' + ey + ' (registado com ' + it.wrongAge + ')</small></td><td>' + ent + (it.status === 'notrec' ? '<br><small class="warn">a marca não bate o recorde deste escalão</small>' : '') + '</td>' +
       '<td><select class="age_act">' + opts.map(o => '<option value="' + o[0] + '"' + (o[0] === def ? ' selected' : '') + '>' + esc(o[1]) + '</option>').join('') + '</select></td></tr>';
   });
-  const erows = rv.entries.map(it => { const e = it.entry, o = e.orig;
+  const erows = rv.entries.map(it => { const e = it.entry, o = e.orig || rv.official.get(C.crKey(e));
     return '<tr><td>' + esc(e.event) + ' ' + esc(e.sex === 'F' ? 'F' : e.sex === 'X' ? 'Misto' : 'M') + ' ' + esc(e.pool) + '</td><td>' + esc(e.category + (e.age ? ' ' + e.age : '')) + '</td><td>' + T(e.time) + ' ' + esc(e.holder || '') + ' <small class="muted">(' + D(e.date) + ')</small></td><td>' +
-      (o ? 'Repor o valor oficial: <b>' + T(o.time) + '</b> ' + esc(o.holder || '') + (o.date ? ' <small class="muted">(' + D(o.date) + ')</small>' : '') : '<span class="warn">Sem o valor oficial guardado: volte a importar a tabela FPN (LENEX)</span>') + '</td></tr>'; });
+      (o ? 'Repor o valor oficial: <b>' + T(o.time) + '</b> ' + esc(o.holder || '') + (o.date ? ' <small class="muted">(' + D(o.date) + ')</small>' : '') + (o._file ? '<br><small class="muted">do backup de ' + new Date(o._when).toLocaleString('pt-PT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</small>' : '') : '<span class="warn">Sem o valor oficial nos backups da pasta: volte a importar a tabela FPN (LENEX)</span>') + '</td></tr>'; });
   const m = modal('Recordes e regra das idades', '<p class="muted">Numa época, o escalão é definido pela idade que o nadador faz no ano em que a época termina. Na época 2026/2027 conta a idade em 2027, também nas provas de setembro a dezembro de 2026.</p>' +
     (rows.length ? '<h4>Recordes registados</h4><div class="tw"><table class="t compact"><thead><tr><th>Data</th><th>Nadador</th><th>Registado como</th><th>Idade pela regra</th><th>Recorde em vigor desse escalão</th><th>Ação</th></tr></thead><tbody>' + rows.join('') + '</tbody></table></div>' : '') +
     (erows.length ? '<h4>Tabela de recordes em vigor</h4><p class="muted">Entradas que a ferramenta atualizou com marcas de nadadores mais velhos.</p><div class="tw"><table class="t compact"><thead><tr><th>Prova</th><th>Escalão</th><th>Valor atual (errado)</th><th>Correção</th></tr></thead><tbody>' + erows.join('') + '</tbody></table></div>' : '') +
-    (rv.entries.some(x => !x.canRestore) ? '<div class="agebox"><span>Para repor as entradas sem valor oficial guardado, volte a importar a tabela de recordes da FPN. Os recordes posteriores à tabela são depois reaplicados no escalão certo.</span><label class="filebtn">Importar a tabela FPN (LENEX ou Excel)<input type="file" id="age_imp" accept=".lxf,.lef,.xml,.xlsx" multiple></label></div>' : '') +
+    (rv.entries.some(x => !x.canRestore && !rv.official.has(C.crKey(x.entry))) ? '<div class="agebox"><span>Para repor as entradas sem valor oficial guardado, volte a importar a tabela de recordes da FPN. Os recordes posteriores à tabela são depois reaplicados no escalão certo.</span><label class="filebtn">Importar a tabela FPN (LENEX ou Excel)<input type="file" id="age_imp" accept=".lxf,.lef,.xml,.xlsx" multiple></label></div>' : '') +
     '<p class="muted"><small>Depois de corrigir, os recordes passam a contar no escalão certo e a tabela em vigor é atualizada automaticamente.</small></p>', () => {
       const ch = {}; $$('tr[data-id]', m).forEach(tr => { const v = $('.age_act', tr).value; if (v) ch[tr.dataset.id] = v; });
       const nDel = Object.values(ch).filter(v => v === 'del').length;
