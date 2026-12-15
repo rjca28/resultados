@@ -287,6 +287,11 @@ button.xls{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .agehint{font-size:13px;color:var(--blue);min-height:1em}
 .agehint.bad{color:#9A3412;font-weight:600}
 .modal.wide .mbox{width:min(1180px,calc(100vw - 40px));max-width:none}
+/* histórico de recordes e classe automática */
+a.hist{cursor:pointer;color:inherit;text-decoration:none;border-bottom:1px dotted var(--blue)}
+a.hist:hover{color:var(--blue)}
+.rxinfo{display:block;margin-top:4px}
+b.ok{color:#0F766E}
 </style>
 </head>
 <body>
@@ -306,6 +311,7 @@ button.xls{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
     <div class="ngrp">Recordes</div>
     <a href="#recordes" data-v="recordes" title="Recordes obtidos"><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5l2.3 4.8 5.2.7-3.8 3.6.9 5.2L10 14.4l-4.6 2.4.9-5.2-3.8-3.6 5.2-.7z"/></svg></i><span>Recordes obtidos</span></a>
     <a href="#recvigor" data-v="recvigor" title="Recordes em vigor"><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 18V2.5M4 3h11l-2.5 3.5L15 10H4"/></svg></i><span>Recordes em vigor</span></a>
+    <a href="#perto" data-v="perto" title="Perto do recorde"><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><circle cx="10" cy="10" r="3.5"/><path d="M10 10l5-5"/></svg></i><span>Perto do recorde</span></a>
     <div class="ngrp">Dados</div>
     <a href="#importar" data-v="importar" title="Importar"><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5v9M6.5 8l3.5 3.5L13.5 8M3 13v4h14v-4"/></svg></i><span>Importar</span></a>
     <a href="#backup" data-v="backup" title="Backup"><i><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="10" cy="4.5" rx="6.5" ry="2.2"/><path d="M3.5 4.5v11c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2v-11M3.5 10c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2"/></svg></i><span>Backup</span></a>
@@ -3760,7 +3766,7 @@ function exportBar(id, label) {
 function bindExport(id, fn) { $$('[data-exp="' + id + '"] button').forEach(b => b.onclick = () => exportReport(fn(), b.dataset.fmt)); }
 
 /* ---------- navegação ---------- */
-const VIEWS = { painel: viewPainel, competicoes: viewCompeticoes, comp: viewComp, introduzir: viewIntroduzir, nadadores: viewNadadores, nadador: viewNadador, recordes: viewRecordes, recvigor: (m, a) => viewRecVigor(m, a), analise: (m, a) => viewAnalise(m, a), importar: viewImportar, backup: viewBackup, convocatorias: (m, a) => viewConvocatorias(m, a), conv: (m, a) => viewConv(m, a), estagios: (m, a) => viewEstagios(m, a), estagio: (m, a) => viewEstagio(m, a), staff: (m, a) => viewStaff(m, a), pessoa: (m, a) => viewPessoa(m, a) };
+const VIEWS = { painel: viewPainel, competicoes: viewCompeticoes, comp: viewComp, introduzir: viewIntroduzir, nadadores: viewNadadores, nadador: viewNadador, recordes: viewRecordes, recvigor: (m, a) => viewRecVigor(m, a), perto: m => viewPerto(m), analise: (m, a) => viewAnalise(m, a), importar: viewImportar, backup: viewBackup, convocatorias: (m, a) => viewConvocatorias(m, a), conv: (m, a) => viewConv(m, a), estagios: (m, a) => viewEstagios(m, a), estagio: (m, a) => viewEstagio(m, a), staff: (m, a) => viewStaff(m, a), pessoa: (m, a) => viewPessoa(m, a) };
 const NAVMAP = { comp: 'competicoes', nadador: 'nadadores', conv: 'convocatorias', estagio: 'estagios', pessoa: 'staff' };
 function route() {
   const [v, arg] = (location.hash.slice(1) || 'painel').split('/');
@@ -4002,6 +4008,7 @@ function viewIntroduzir(main, arg) {
   const relToggle = () => { form.classList.toggle('isrel', $('#e_rel').checked); };
   const rnToggle = () => { form.classList.toggle('isrn', $('#e_rn').checked); };
   $('#e_rel').onchange = relToggle; $('#e_rn').onchange = rnToggle; relToggle(); rnToggle();
+  try { rxAutoClass(form, comp); } catch (e) { console.error(e); }
   const athInfo = () => {
     const nm = $('#e_ath').value.trim(); const info = $('#e_athinfo');
     if (!nm) { info.textContent = ''; return null; }
@@ -4076,7 +4083,7 @@ function viewIntroduzir(main, arg) {
 function viewNadadores(main) {
   const top = h('div', '<h1>Nadadores</h1>', 'vhead'); top.appendChild(periodControls(route)); main.appendChild(top);
   dashNadadores(main);
-  main.appendChild(h('div', '<input id="q" placeholder="Procurar nadador ou clube…"><select id="fs"><option value="">Ambos os sexos</option><option value="F">Feminino</option><option value="M">Masculino</option></select><select id="fe"><option value="">Todos os escalões</option>' + C.ESCALOES.map(e => '<option>' + e + '</option>').join('') + '</select><select id="fc"><option value="">Todos os clubes</option>' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option>' + esc(c) + '</option>').join('') + '</select><select id="fsr" title="Recordes pessoais do SwimRankings"><option value="">RP SwimRankings: todos</option><option value="ok">Com RP (atualizados)</option><option value="old">Com RP há mais de 30 dias</option><option value="norp">Sem RP (com link)</option><option value="nolink">Sem link do SwimRankings</option><option value="missing">Sem RP (com ou sem link)</option></select><button id="newa" class="pri">Novo nadador</button><button id="mergea">Fundir selecionados</button><button id="bulka">Alterar selecionados…</button><button id="srpaste" class="gold" title="Copiar e colar as páginas do SwimRankings, um nadador de cada vez">Colar RP do SwimRankings…</button><button id="srclr" title="Apagar os recordes pessoais carregados do SwimRankings">Limpar RP…</button><button id="srall" title="Atualiza os RP de todos os nadadores com link (ou só dos selecionados)">⟳ Atualizar RP (SwimRankings)</button><datalist id="dl_clubs">' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>', 'toolbar'));
+  main.appendChild(h('div', '<input id="q" placeholder="Procurar nadador ou clube…"><select id="fs"><option value="">Ambos os sexos</option><option value="F">Feminino</option><option value="M">Masculino</option></select><select id="fe"><option value="">Todos os escalões</option>' + C.ESCALOES.map(e => '<option>' + e + '</option>').join('') + '</select><select id="fc"><option value="">Todos os clubes</option>' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option>' + esc(c) + '</option>').join('') + '</select><select id="fsr" title="Recordes pessoais do SwimRankings"><option value="">RP SwimRankings: todos</option><option value="ok">Com RP (atualizados)</option><option value="old">Com RP há mais de 30 dias</option><option value="norp">Sem RP (com link)</option><option value="nolink">Sem link do SwimRankings</option><option value="missing">Sem RP (com ou sem link)</option></select><button id="newa" class="pri">Novo nadador</button><button id="mergea">Fundir selecionados</button><button id="bulka">Alterar selecionados…</button><button id="srpaste" class="gold" title="Copiar e colar as páginas do SwimRankings, um nadador de cada vez">Colar RP do SwimRankings…</button><button id="srclr" title="Apagar os recordes pessoais carregados do SwimRankings">Limpar RP…</button><button id="fichas" title="Fichas duplicadas e datas de nascimento em falta">Verificar fichas…</button><button id="srall" title="Atualiza os RP de todos os nadadores com link (ou só dos selecionados)">⟳ Atualizar RP (SwimRankings)</button><datalist id="dl_clubs">' + [...new Set(db.athletes.map(a => a.club).filter(Boolean))].sort().map(c => '<option value="' + esc(c) + '">').join('') + '</datalist>', 'toolbar'));
   const sel = C.selecaoSet(db);
   const nRec = db.athletes.filter(a => !sel.has(a.id)).length;
   if (nRec) main.appendChild(h('label', '<input type="checkbox" id="frec"' + (ui.showRecOnly ? ' checked' : '') + '> Mostrar também ' + nRec + ' recordistas sem participação nas Seleções (titulares de recordes de clube)', 'chk'));
@@ -4103,6 +4110,7 @@ function viewNadadores(main) {
   list.insertAdjacentHTML('beforebegin', '<div class="toolbar">' + exportBar('srst', 'Lista RP SwimRankings') + '</div>');
   bindExport('srst', () => R.srStatusReport(db, $$('[data-sel]', list).map(cb => C.athById(db, cb.dataset.sel)).filter(Boolean).map(a => ({ a, st: srState(a) })), $('#fsr').selectedOptions[0].textContent));
   $('#newa').onclick = () => athleteForm(null);
+  $('#fichas').onclick = () => rxFichasDialog();
   $('#srall').onclick = () => { const sel = [...ui.athSel].map(id => C.athById(db, id)).filter(a => a && a.srId); srRunDialog(sel.length ? sel : db.athletes.filter(a => a.srId)); }; $('#srpaste').onclick = () => srPasteBulk(); $('#srclr').onclick = () => srClearDialog();
   $('#bulka').onclick = () => {
     const ids = [...ui.athSel].filter(id => C.athById(db, id)); if (!ids.length) return toast('Selecione nadadores na lista.', true);
@@ -4917,7 +4925,7 @@ function rnReview() {
   $$('[data-ok]', m).forEach(b => b.onclick = () => {
     const p = pend[+b.dataset.ok]; const r = p.result; const c = C.compById(db, r.compId) || {}; const a = r.athleteId ? C.athById(db, r.athleteId) : null;
     for (const rec of p.recs) {
-      const cls = r.event.replace(' Livres', ' Liv').replace(' Costas', ' Cos').replace(' Bruços', ' Bru').replace(' Mariposa', ' Mar').replace(' Estilos', ' Est') + ' ' + (rec.category === 'Absoluto' ? 'Abs' : rec.category.slice(0, 3) + (rec.age || '')) + ' ' + (r.sex || '');
+      const cls = rxClass(r.event, r.sex, rec.category, rec.age);
       db.records.push({ id: C.uid('n'), created: new Date().toISOString(), date: r.date, dateEstimated: false, classe: cls.trim(), event: r.event, category: rec.category, age: rec.age || '', sex: r.sex, holder: a ? a.name : r.team, athleteIds: a ? [a.id] : (r.members || []), time: r.time, club: a ? a.club || '' : '', place: c.city || '', pool: c.pool || 'P50', discipline: 'Natação Pura', type: rec.category === 'Absoluto' ? 'Absoluto' : 'Categoria', quem: 'Seleção Nacional', compId: r.compId, resultId: r.id, notes: 'Registado a partir de possível RN' });
     }
     let upd = 0; for (const rec of p.recs) if (rec.src === 'tabela em vigor' && C.applyRecordToTable(db, r, rec)) upd++;
@@ -5648,9 +5656,9 @@ function viewRecVigor(main) {
   { try { if (C.syncCurrentRecords(db).length) save('cr-sync', 'ao abrir'); } catch (e) { console.error(e); } }
   const cr = db.currentRecords || [];
   const cri = db.meta.currentRecordsInfo;
-  main.appendChild(h('div', '<div><h1>Recordes Nacionais em vigor</h1><p class="muted" style="margin:0">' + (cr.length ? cr.length + ' recordes' + (cri && cri.updated ? ' · tabela FPN de ' + D(cri.updated) : '') + (cri && cri.files ? ' · ' + esc([].concat(cri.files).join(', ')) : '') : 'Ainda sem tabela carregada') + '</p></div><div class="btns"><label class="filebtn pri">Importar recordes em vigor (.lxf/.lef/.xlsx)<input type="file" id="rv_imp" accept=".lxf,.lef,.xml,.xlsx" multiple></label><button id="rv_sync" title="Verifica todos os recordes registados e resultados marcados RN e atualiza a tabela">⟳ Atualizar tabela</button><button id="rv_rn">Possíveis RN por confirmar (' + C.rnPending(db).length + ')</button></div>', 'vhead'));
+  main.appendChild(h('div', '<div><h1>Recordes Nacionais em vigor</h1><p class="muted" style="margin:0">' + (cr.length ? cr.length + ' recordes' + (cri && cri.updated ? ' · tabela FPN de ' + D(cri.updated) : '') + (cri && cri.files ? ' · ' + esc([].concat(cri.files).join(', ')) : '') : 'Ainda sem tabela carregada') + '</p></div><div class="btns"><label class="filebtn pri">Importar recordes em vigor (.lxf/.lef/.xlsx)<input type="file" id="rv_imp" accept=".lxf,.lef,.xml,.xlsx" multiple></label><button id="rv_sync" title="Verifica todos os recordes registados e resultados marcados RN e atualiza a tabela">⟳ Atualizar tabela</button><button id="rv_lx" title="Detetar os recordes batidos numa competição a partir do ficheiro LENEX dos resultados">Recordes numa competição (LENEX)…</button><button id="rv_rn">Possíveis RN por confirmar (' + C.rnPending(db).length + ')</button></div>', 'vhead'));
   $('#rv_imp').onchange = async e => { const files = [...e.target.files]; if (!files.length) return; try { const msg = await importRecordFiles(files); toast(msg); route(); } catch (err) { toast(err.message, true); } };
-  $('#rv_rn').onclick = () => rnReview();
+  $('#rv_rn').onclick = () => rnReview(); $('#rv_lx').onclick = () => rxLenexDialog();
   recAgeBox(main);
   $('#rv_sync').onclick = () => crSyncNow(true);
   if (!cr.length) { main.appendChild(h('section', '<p>Importe os ficheiros LENEX da FPN com os recordes em vigor (por exemplo <i>2026_20NOV_RN_NP_50m_lxf.lxf</i>, <i>…_25m_lxf.lxf</i> e os das estafetas da Seleção). Pode escolher vários ficheiros de uma vez.</p>')); return; }
@@ -5676,20 +5684,21 @@ function viewRecVigor(main) {
       const rows = crFilter(all, f, selSet).sort(crSort);
       const multi = { list: f.list === '*', pool: f.pool === '*', sex: f.sex === '*', age: f.age === '*' };
       const head = [].concat(multi.list ? ['Lista'] : [], multi.pool ? ['Pisc.'] : [], multi.sex ? ['Sexo'] : [], multi.age ? ['Escalão'] : [], ['Prova', 'Tempo', 'Titular', 'Clube', 'Data', 'Local / competição', '']);
-      out.innerHTML = '<p class="muted">' + rows.length + ' recorde(s)</p>' + (rows.length ? table(head, rows.map(x => { const r = x.r; return tr([].concat(multi.list ? [r.list === 'SEL' ? 'Seleção' : r.list === 'RN' ? 'RN' : 'Excel'] : [], multi.pool ? [r.pool] : [], multi.sex ? [CR_SEX[r.sex] || r.sex] : [], multi.age ? [esc(crAgeLabel(r.age || ''))] : [], [esc(r.event), '<b>' + T(r.time) + '</b>', who(r), esc(r.club || ''), D(r.date), esc([r.city, r.meet].filter(Boolean).join(' · ')), marks(x)])); }), { cls: 'compact' }) : '');
+      out.innerHTML = '<p class="muted">' + rows.length + ' recorde(s)</p>' + (rows.length ? table(head, rows.map(x => { const r = x.r; return tr([].concat(multi.list ? [r.list === 'SEL' ? 'Seleção' : r.list === 'RN' ? 'RN' : 'Excel'] : [], multi.pool ? [r.pool] : [], multi.sex ? [CR_SEX[r.sex] || r.sex] : [], multi.age ? [esc(crAgeLabel(r.age || ''))] : [], [esc(r.event), '<a class="hist" data-hist="' + r.id + '" title="Ver o histórico deste recorde"><b>' + T(r.time) + '</b></a>', who(r), esc(r.club || ''), D(r.date), esc([r.city, r.meet].filter(Boolean).join(' · ')), marks(x)])); }), { cls: 'compact' }) : '');
     } else {
       const base = crFilter(all, Object.assign({}, f, { age: '*' }), selSet);
       const combos = [...new Set(base.map(x => (x.r.list || 'XLS') + '|' + x.r.pool + '|' + x.r.sex))].sort((a, b) => crSort({ r: { list: a.split('|')[0], pool: a.split('|')[1], sex: a.split('|')[2], event: '' } }, { r: { list: b.split('|')[0], pool: b.split('|')[1], sex: b.split('|')[2], event: '' } }));
       out.innerHTML = combos.length ? combos.map(k => {
         const [l, p, s] = k.split('|'); const sub = base.filter(x => (x.r.list || 'XLS') === l && x.r.pool === p && x.r.sex === s);
         const ag = [...new Set(sub.map(x => x.r.age || ''))].sort(crAgeSort), evs = [...new Set(sub.map(x => x.r.event))].sort(C.eventSort);
-        const cell = (ev, a) => { const x = sub.find(y => y.r.event === ev && (y.r.age || '') === a); if (!x) return ''; return '<div class="gcell' + (x.res ? ' gsel' : '') + '"><b>' + T(x.r.time) + '</b>' + (x.res ? ' ' + flagIcon() : '') + '<small>' + ((C.parseEvent(ev) || {}).relay ? esc(x.r.club || x.r.holder) : who(x.r)) + (x.r.date ? ' · ' + x.r.date.slice(0, 4) : '') + '</small></div>'; };
+        const cell = (ev, a) => { const x = sub.find(y => y.r.event === ev && (y.r.age || '') === a); if (!x) return ''; return '<div class="gcell' + (x.res ? ' gsel' : '') + '"><a class="hist" data-hist="' + x.r.id + '" title="Ver o histórico deste recorde"><b>' + T(x.r.time) + '</b></a>' + (x.res ? ' ' + flagIcon() : '') + '<small>' + ((C.parseEvent(ev) || {}).relay ? esc(x.r.club || x.r.holder) : who(x.r)) + (x.r.date ? ' · ' + x.r.date.slice(0, 4) : '') + '</small></div>'; };
         return '<h3>' + esc((CR_LISTS.find(o => o[0] === l) || [, l])[1]) + ' · ' + (p === 'P50' ? 'Piscina longa (50 m)' : 'Piscina curta (25 m)') + ' · ' + CR_SEX[s] + '</h3>' + table(['Prova'].concat(ag.map(a => a ? a + ' anos' : 'Absoluto')), evs.map(ev => tr(['<b>' + esc(ev) + '</b>'].concat(ag.map(a => cell(ev, a))))), { cls: 'compact grid' });
       }).join('') : '<p class="muted">Sem recordes nesta combinação.</p>';
     }
   };
   ['rv_list', 'rv_pool', 'rv_sex', 'rv_age', 'rv_sel', 'rv_res', 'rv_rec'].forEach(id => $('#' + id).onchange = draw); $('#rv_q').oninput = draw;
   $$('#rv_mode button').forEach(b => b.onclick = () => { f.mode = b.dataset.m; draw(); });
+  $('#rv_out').addEventListener('click', ev => { const a = ev.target.closest('[data-hist]'); if (a) { ev.preventDefault(); rxHistory(a.dataset.hist); } });
   draw();
   bindExport('rv', () => R.currentRecordsReport(db, crFilter(all, f.mode === 'grelha' ? Object.assign({}, f, { age: '*' }) : f, selSet).sort(crSort), f, { ageLabel: crAgeLabel, lists: CR_LISTS, sex: CR_SEX }));
 }
@@ -6269,6 +6278,232 @@ function raImportStd(rows) {
   }
   Object.values(out).forEach(s => { const i = db.standards.findIndex(x => x.id === s.id); if (i >= 0) db.standards[i] = s; else db.standards.push(s); });
   return Object.keys(out).length;
+}
+
+/* ==========================================================================
+   Recordes e fichas: classe automática, recordes numa competição (LENEX),
+   fichas duplicadas, datas de nascimento em falta, perto do recorde,
+   histórico de cada recorde em vigor
+   ========================================================================== */
+const RX_SHORT = ev => String(ev || '').replace(' Livres', ' Liv').replace(' Costas', ' Cos').replace(' Bruços', ' Bru').replace(' Mariposa', ' Mar').replace(' Estilos', ' Est');
+/* classe no formato usado no registo: «50 Liv M Júnior 17 Anos», «50 Liv F Absoluto» */
+function rxClass(event, sex, category, age) {
+  const sx = sex === 'X' ? 'Misto' : (sex || '');
+  if (category === 'Absoluto') return (RX_SHORT(event) + ' ' + sx + ' Absoluto').replace(/\s+/g, ' ').trim();
+  const a = String(age || '').trim();
+  return (RX_SHORT(event) + ' ' + sx + ' ' + (category || '') + (a ? ' ' + a + (/^\d+$/.test(a) ? ' Anos' : '') : '')).replace(/\s+/g, ' ').trim();
+}
+const rxAgeOf = (db, a, iso) => C.ageAt(a, iso, db.meta.seasonStartMonth);
+const rxCatOf = (sex, age) => age == null ? '' : C.recCategory(sex, age, age);
+
+/* ---------- 1. Classe automática ao marcar RN na introdução de resultados ---------- */
+function rxAutoClass(form, comp) {
+  const elRn = $('#e_rn', form); if (!elRn) return;
+  const info = h('small', '', 'muted rxinfo'); const c1 = $('#e_rncls', form); if (!c1) return;
+  c1.parentNode.appendChild(info);
+  const mark = el => { el.dataset.auto = '1'; };
+  [c1, $('#e_rncls2', form)].forEach(el => el && el.addEventListener('input', () => { delete el.dataset.auto; }));
+  const fill = () => {
+    if (!elRn.checked) return;
+    const nm = C.clean($('#e_ath', form).value), ev = $('#e_ev', form).value, time = C.parseTime($('#e_time', form).value);
+    const date = $('#e_date', form).value || comp.start; const rel = $('#e_rel', form).checked;
+    const f = !rel && nm ? C.findAthlete(db, nm) : null; const a = f && f.athlete && f.score >= 0.95 ? f.athlete : null;
+    const sex = $('#e_sex', form).value || (a && a.sex) || '';
+    const age = a ? rxAgeOf(db, a, date) : null;
+    let cands = [];
+    if (time && (a || rel)) cands = C.rnCandidates(db, { compId: comp.id, athleteId: a ? a.id : null, members: rel ? C.matchMembers(db, C.clean($('#e_team', form).value)) : [], event: ev, sex, date, time, pool: comp.pool, escalao: $('#e_esc', form).value }).filter(r => r.list !== 'SEL' || rel);
+    const abs = cands.find(r => r.category === 'Absoluto'); const cat = cands.filter(r => r.category !== 'Absoluto').sort((x, y) => (C.entryRange(x) || [0, 99])[1] - (C.entryRange(x) || [0, 99])[0] - ((C.entryRange(y) || [0, 99])[1] - (C.entryRange(y) || [0, 99])[0]))[0];
+    const put = (el, v) => { if (el && (!el.value || el.dataset.auto)) { el.value = v; mark(el); } };
+    const c2 = $('#e_rncls2', form);
+    if (abs) { $('#e_rntype', form).value = 'Absoluto'; put(c1, rxClass(ev, sex, 'Absoluto')); put(c2, cat ? rxClass(ev, sex, cat.category, cat.age) : ''); }
+    else if (cat) { $('#e_rntype', form).value = 'Categoria'; put(c1, rxClass(ev, sex, cat.category, cat.age)); put(c2, ''); }
+    else if (age != null) { $('#e_rntype', form).value = 'Categoria'; put(c1, rxClass(ev, sex, rxCatOf(sex, age), age)); }
+    info.innerHTML = !time ? 'Indique o tempo para propor a classe.' : cands.length ? 'Bate: ' + cands.map(r => esc(r.category + (r.age ? ' ' + r.age : '')) + ' (' + T(r.time) + ')').join(', ') + (age != null ? ' · ' + age + ' anos pela regra da época' : '') : (a || rel ? 'Não bate nenhum recorde em vigor' + (age != null ? ' (' + age + ' anos pela regra da época)' : '') + '.' : 'Nadador sem ficha: escreva a classe.');
+  };
+  ['e_rn', 'e_ath', 'e_ev', 'e_time', 'e_date', 'e_sex', 'e_rel', 'e_team'].forEach(id => { const el = $('#' + id, form); if (el) { el.addEventListener('change', fill); el.addEventListener('input', fill); } });
+  fill();
+}
+
+/* ---------- 2. Recordes batidos numa competição (LENEX da competição) ---------- */
+async function rxLenexRecords(file) {
+  const meets = await readLenex(file);
+  const sm = db.meta.seasonStartMonth; const table = C.currentRecordTable(db);
+  const best = new Map(); const out = [];
+  const nat = (db.meta.nation || 'POR').toUpperCase();
+  const RO = { 'Eliminatória': 1, 'Meia-Final': 2, 'Final B': 3, 'Final C': 3, 'Final A': 4, 'Final Direta': 4 };
+  for (const meet of meets) {
+    const rows = meet.rows.filter(r => r.time && !r.status && (!r.nation || r.nation.toUpperCase() === nat)).sort((x, y) => String(x.ev.date || meet.start || '').localeCompare(String(y.ev.date || meet.start || '')) || (RO[x.ev.round] || 4) - (RO[y.ev.round] || 4) || x.time - y.time);
+    for (const r of rows) {
+      const date = r.ev.date || meet.start; const rel = r.kind === 'rel';
+      const name = rel ? r.club : (C.titleCase(r.ath.first) + ' ' + C.titleCase(r.ath.last)).replace(/\s+/g, ' ').trim();
+      const f = rel ? null : C.findAthlete(db, name, r.ath.sex); const a = f && f.athlete && f.score >= 0.95 ? f.athlete : null;
+      const birthY = rel ? null : (r.ath.birth || (a && a.birth) || '').slice(0, 4);
+      const age = birthY ? C.seasonEndYear(date, sm) - +birthY : null;
+      const memberNames = rel ? r.members.map(m => (C.titleCase(m.first) + ' ' + C.titleCase(m.last)).replace(/\s+/g, ' ').trim()) : [];
+      const members = rel ? memberNames.map(n => { const g = C.findAthlete(db, n); return g.athlete && g.score >= 0.95 ? g.athlete.id : null; }) : [];
+      const sex = rel ? (r.ev.gender === 'X' ? 'X' : r.ev.gender) : (r.ath.sex || r.ev.gender);
+      const res = { athleteId: a ? a.id : null, members: members.every(Boolean) ? members : [], ageOverride: a && a.birth ? null : age, event: r.ev.label, sex, date, time: r.time, pool: meet.pool, escalao: '' };
+      for (const e of C.rnCandidates(db, res, table)) {
+        if (e.list === 'SEL') continue;
+        const k = C.crKey(e); const prevBest = best.has(k) ? best.get(k) : e.time;
+        if (r.time >= prevBest) continue;
+        best.set(k, r.time);
+        const dup = db.records.some(x => C.mixBase(x.event) === e.event && x.sex === sex && (x.pool || 'P50') === meet.pool && x.time === r.time && x.date === date);
+        out.push({ e, prev: prevBest, time: r.time, date, name, club: r.club, a, members: res.members, memberNames, sex, age, meet, round: r.ev.round, dup, rel });
+      }
+    }
+  }
+  return out;
+}
+function rxLenexDialog() {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.lxf,.lef,.xml,.zip';
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    let list; try { list = await rxLenexRecords(f); } catch (e) { toast('Erro: ' + e.message, true); return; }
+    if (!list.length) return toast('Nenhum recorde em vigor foi batido nesta competição (' + f.name + ').');
+    const m = modal('Recordes batidos — ' + f.name, '<p class="muted">Comparação com a tabela de recordes em vigor, pela ordem das provas. As idades seguem a regra da época. Marque os que quer registar.</p>' +
+      '<div class="tw"><table class="t compact"><thead><tr><th><input type="checkbox" id="rx_all" checked></th><th>Data</th><th>Nadador / equipa</th><th>Prova</th><th>Recorde</th><th>Anterior</th><th>Novo</th><th>Contexto</th></tr></thead><tbody>' +
+      list.map((x, i) => '<tr data-i="' + i + '"' + (x.dup ? ' class="done"' : '') + '><td><input type="checkbox" class="rx_on"' + (x.dup ? '' : ' checked') + '></td><td>' + D(x.date) + '<br><small class="muted">' + esc(x.round || '') + '</small></td><td>' + esc(x.name) + (x.rel ? '<br><small class="muted">' + esc(x.memberNames.join(', ')) + '</small>' : '<br><small class="muted">' + esc(x.club || '') + (x.age != null ? ' · ' + x.age + ' anos' : '') + (x.a ? '' : ' · sem ficha') + '</small>') + '</td><td>' + esc(x.e.event) + ' ' + (x.sex === 'X' ? 'Misto' : x.sex) + ' ' + x.meet.pool + '</td><td>' + esc(x.e.category + (x.e.age ? ' ' + x.e.age : '')) + '</td><td>' + T(x.prev) + '</td><td><b>' + T(x.time) + '</b>' + (x.dup ? '<br><small class="muted">já registado</small>' : '') + '</td><td>' + sel('rx_q' + i, C.RN_QUEM, 'Clube') + '</td></tr>').join('') + '</tbody></table></div>', () => {
+        let n = 0;
+        $$('tr[data-i]', m).forEach(trEl => {
+          if (!$('.rx_on', trEl).checked) return; const x = list[+trEl.dataset.i];
+          const abs = x.e.category === 'Absoluto';
+          db.records.push({ id: C.uid('n'), created: new Date().toISOString(), date: x.date, dateEstimated: false, classe: rxClass(x.e.event, x.sex, x.e.category, x.e.age), event: x.e.event, category: x.e.category, age: abs ? '' : (x.e.age || ''), sex: x.sex,
+            holder: x.rel ? x.memberNames.join(', ') : (x.a ? x.a.name : x.name), athleteIds: x.rel ? x.members : (x.a ? [x.a.id] : []), time: x.time, club: x.rel ? x.name : (x.club || (x.a && x.a.club) || ''), place: x.meet.city || '', pool: x.meet.pool, discipline: 'Natação Pura',
+            type: abs ? 'Absoluto' : 'Categoria', quem: $('#rx_q' + trEl.dataset.i, m).value, compId: null, resultId: null, notes: x.meet.name || '' });
+          n++;
+        });
+        if (!n) { toast('Nenhum recorde marcado.', true); return false; }
+        save('records-lenex', n + ' de ' + f.name); route(); setTimeout(() => toast(n + ' recorde(s) registado(s) a partir de ' + f.name + '. A tabela em vigor foi atualizada.'), 500);
+      }, 'Registar marcados');
+    m.classList.add('wide');
+    $('#rx_all', m).onchange = e => $$('.rx_on', m).forEach(c => { c.checked = e.target.checked; });
+  };
+  inp.click();
+}
+
+/* ---------- 3. Fichas: duplicados e datas de nascimento em falta ---------- */
+function rxDuplicates() {
+  const ign = new Set(db.meta.dupIgnored || []); const out = []; const A = db.athletes;
+  const by = a => a.birth ? a.birth.slice(0, 4) : '';
+  for (let i = 0; i < A.length; i++) for (let j = i + 1; j < A.length; j++) {
+    const a = A[i], b = A[j];
+    if (a.sex && b.sex && a.sex !== b.sex) continue; if (by(a) && by(b) && by(a) !== by(b)) continue;
+    const k = [a.id, b.id].sort().join('|'); if (ign.has(k)) continue;
+    const s = C.nameScore(a.name, b.name); if (s < 0.8) continue;
+    out.push({ a, b, s, k });
+  }
+  return out.sort((x, y) => y.s - x.s);
+}
+function rxNoBirth() {
+  const used = new Set(); db.results.forEach(r => { if (r.athleteId) used.add(r.athleteId); (r.members || []).forEach(m => used.add(m)); });
+  db.records.forEach(r => (r.athleteIds || []).forEach(id => used.add(id))); C.selecaoSet(db).forEach(id => used.add(id));
+  return db.athletes.filter(a => !a.birth && used.has(a.id)).sort((x, y) => x.name.localeCompare(y.name));
+}
+function rxFichasDialog() {
+  const dups = rxDuplicates(), nob = rxNoBirth();
+  const cnt = id => C.athleteResults(db, id).length + db.records.filter(r => (r.athleteIds || []).includes(id)).length;
+  const desc = a => esc(a.name) + '<br><small class="muted">' + [a.sex, a.birth ? 'n. ' + D(a.birth) : 'sem data de nascimento', a.club, cnt(a.id) + ' registos'].filter(Boolean).join(' · ') + '</small>';
+  const m = modal('Verificar fichas de nadadores',
+    '<h4>Possíveis duplicados (' + dups.length + ')</h4>' + (dups.length ? '<p class="muted">Nomes parecidos, mesmo sexo e mesmo ano de nascimento (ou sem data). Ao juntar, fica a ficha com mais registos e o outro nome passa a nome alternativo.</p><div class="tw"><table class="t compact"><tbody>' +
+      dups.map((d, i) => '<tr data-d="' + i + '"><td>' + desc(d.a) + '</td><td>' + desc(d.b) + '</td><td class="n">' + Math.round(d.s * 100) + '%</td><td><button class="pri" data-merge="' + i + '">Juntar</button> <button class="lnk" data-ign="' + i + '">São pessoas diferentes</button></td></tr>').join('') + '</tbody></table></div>' : '<p class="muted">Sem duplicados prováveis.</p>') +
+    '<h4>Sem data de nascimento (' + nob.length + ')</h4>' + (nob.length ? '<p class="muted">Sem a data de nascimento a regra das idades não se aplica aos recordes de categoria. Basta o ano, se não souber o dia (fica 1 de janeiro).</p><div class="tw"><table class="t compact"><tbody>' +
+      nob.map(a => '<tr><td>' + desc(a) + '</td><td><input type="date" class="rx_b" data-id="' + a.id + '"></td></tr>').join('') + '</tbody></table></div>' : '<p class="muted">Todos os nadadores com registos têm data de nascimento.</p>'),
+    () => {
+      let n = 0; $$('.rx_b', m).forEach(i => { if (i.value) { const a = C.athById(db, i.dataset.id); if (a) { a.birth = i.value; n++; } } });
+      if (n) { save('births', n + ' datas de nascimento'); toast(n + ' data(s) de nascimento gravada(s).'); route(); }
+    }, 'Gravar datas');
+  m.classList.add('wide');
+  $$('[data-merge]', m).forEach(b => b.onclick = () => {
+    const d = dups[+b.dataset.merge]; if (!C.athById(db, d.a.id) || !C.athById(db, d.b.id)) return;
+    const keep = cnt(d.a.id) >= cnt(d.b.id) ? d.a : d.b, drop = keep === d.a ? d.b : d.a;
+    if (!confirm('Juntar «' + drop.name + '» em «' + keep.name + '»? Os resultados, recordes e convocatórias passam para a ficha que fica.')) return;
+    C.mergeAthleteInto(db, keep, drop);
+    (db.currentRecords || []).forEach(r => { if ((r.athleteIds || []).includes(drop.id)) r.athleteIds = r.athleteIds.map(x => x === drop.id ? keep.id : x); });
+    if (!keep.srId && drop.srId) { keep.srId = drop.srId; if (!keep.srPB && drop.srPB) keep.srPB = drop.srPB; }
+    save('merge-athlete', drop.name + ' → ' + keep.name); b.closest('tr').remove(); toast('Fichas juntas.');
+  });
+  $$('[data-ign]', m).forEach(b => b.onclick = () => { const d = dups[+b.dataset.ign]; (db.meta.dupIgnored = db.meta.dupIgnored || []).push(d.k); save('dup-ignore'); b.closest('tr').remove(); });
+}
+
+/* ---------- 4. Perto do recorde (época atual ou seguinte) ---------- */
+function rxBestMarks(a) {
+  const m = new Map(); const put = (ev, pool, time, date, src) => { if (!time || !ev) return; const k = ev + '|' + pool; const o = m.get(k); if (!o || time < o.time) m.set(k, { event: ev, pool, time, date, src }); };
+  ((a.srPB && a.srPB.items) || []).forEach(it => put(it.event, it.pool, it.time, it.date, 'SwimRankings'));
+  db.results.forEach(r => { if (r.athleteId === a.id && r.time && !r.status) { const c = C.compById(db, r.compId); put(C.mixBase(r.event), r.pool || (c && c.pool) || 'P50', r.time, r.date, c ? c.name : 'resultado'); } });
+  return [...m.values()];
+}
+function viewPerto(main) {
+  const f = ui.perto = ui.perto || { when: 'atual', margin: 1, pool: '*', sex: '*', sel: true, abs: true };
+  const sm = db.meta.seasonStartMonth, today = new Date().toISOString().slice(0, 10);
+  const ey = C.seasonEndYear(today, sm) + (f.when === 'seguinte' ? 1 : 0);
+  const sp = (ey - 1) + '/' + ey;
+  main.appendChild(h('div', '<h1>Perto do recorde</h1>', 'vhead'));
+  const sec = h('section', '<div class="toolbar">' + sel('pt_when', [['atual', 'Época atual'], ['seguinte', 'Próxima época']], f.when) + sel('pt_m', [['0.5', 'até 0,5%'], ['1', 'até 1%'], ['2', 'até 2%'], ['3', 'até 3%'], ['5', 'até 5%']], String(f.margin)) +
+    sel('pt_pool', [['*', 'Ambas as piscinas'], ['P50', 'Piscina longa'], ['P25', 'Piscina curta']], f.pool) + sel('pt_sex', [['*', 'Ambos os sexos'], ['F', 'Femininos'], ['M', 'Masculinos']], f.sex) +
+    '<label class="chk"><input type="checkbox" id="pt_sel"' + (f.sel ? ' checked' : '') + '> só nadadores das Seleções</label><label class="chk"><input type="checkbox" id="pt_abs"' + (f.abs ? ' checked' : '') + '> incluir absolutos</label>' + exportBar('pt', 'Exportar') + '</div>' +
+    '<p class="muted">Época ' + sp + ': conta a idade que cada nadador faz em ' + ey + '. Compara a melhor marca recente de cada nadador (desde o início da época anterior, SwimRankings e resultados registados) com o recorde em vigor do escalão dessa idade.' + (f.when === 'seguinte' ? ' Na próxima época todos sobem um ano: a lista mostra os recordes a que passam a estar expostos e quem muda de escalão.' : '') + '</p><div id="pt_out"></div>');
+  main.appendChild(sec);
+  const cur = (db.currentRecords || []).filter(e => (e.list || 'RN') === 'RN');
+  // só marcas recentes: desde o início da época anterior
+  const since = (C.seasonEndYear(today, sm) - 2) + '-' + String(sm || 9).padStart(2, '0') + '-01';
+  const rows = () => {
+    const selSet = C.selecaoSet(db); const out = [];
+    for (const a of db.athletes) {
+      if (!a.birth || (f.sel && !selSet.has(a.id)) || (f.sex !== '*' && a.sex !== f.sex)) continue;
+      const age = ey - +a.birth.slice(0, 4); if (age < 10 || age > 40) continue;
+      const catNow = rxCatOf(a.sex, age), catPrev = rxCatOf(a.sex, age - 1);
+      for (const mk of rxBestMarks(a)) {
+        if (f.pool !== '*' && mk.pool !== f.pool) continue;
+        if (!mk.date || mk.date < since || +(mk.event.match(/^\d+/) || [0])[0] < 50) continue;
+        for (const e of cur) {
+          if (e.event !== mk.event || e.sex !== a.sex || (e.pool || 'P50') !== mk.pool) continue;
+          const isAbs = e.category === 'Absoluto'; if (isAbs && !f.abs) continue;
+          if (!isAbs) { const rg = C.entryRange(e); if (!rg || age < rg[0] || age > rg[1]) continue; }
+          if ((e.athleteIds || []).includes(a.id) && e.time === mk.time) continue;
+          const gap = mk.time / e.time - 1; if (gap > f.margin / 100) continue;
+          out.push({ a, age, catNow, change: f.when === 'seguinte' && catNow !== catPrev, mk, e, gap });
+        }
+      }
+    }
+    return out.sort((x, y) => x.gap - y.gap);
+  };
+  const draw = () => {
+    Object.assign(f, { when: $('#pt_when').value, margin: +$('#pt_m').value, pool: $('#pt_pool').value, sex: $('#pt_sex').value, sel: $('#pt_sel').checked, abs: $('#pt_abs').checked });
+    const r = rows(); ui.pertoRows = r;
+    $('#pt_out').innerHTML = '<p class="muted">' + r.length + ' marca(s) a ' + String(f.margin).replace('.', ',') + '% ou menos do recorde</p>' + (r.length ? table(['Nadador', 'Idade ' + ey, 'Prova', 'Pisc.', 'Melhor marca', 'Recorde', 'Titular', 'Diferença'], r.map(x => tr([
+      '<a href="#nadador/' + x.a.id + '">' + esc(x.a.name) + '</a>' + (x.change ? ' <span class="tag">passa a ' + esc(x.catNow) + '</span>' : ''), x.age + ' <small class="muted">' + esc(x.catNow) + '</small>', esc(x.mk.event), x.mk.pool,
+      '<b>' + T(x.mk.time) + '</b><br><small class="muted">' + D(x.mk.date) + ' · ' + esc(x.mk.src || '') + '</small>', esc(x.e.category + (x.e.age ? ' ' + x.e.age : '')) + ': <b>' + T(x.e.time) + '</b>', esc(x.e.holder || '') + (x.e.date ? ' <small class="muted">(' + x.e.date.slice(0, 4) + ')</small>' : ''),
+      x.gap <= 0 ? '<b class="ok">já abaixo</b>' : '<b class="' + (x.gap <= 0.005 ? 'warn' : '') + '">+' + (x.gap * 100).toFixed(2).replace('.', ',') + '%</b><br><small class="muted">' + T(x.mk.time - x.e.time).replace(/^0:/, '') + ' s</small>'
+    ])), { cls: 'compact' }) : '<p class="muted">Nenhuma marca dentro da margem escolhida.</p>');
+  };
+  ['pt_when'].forEach(id => $('#' + id).onchange = () => { f.when = $('#pt_when').value; route(); });
+  ['pt_m', 'pt_pool', 'pt_sex', 'pt_sel', 'pt_abs'].forEach(id => $('#' + id).onchange = draw);
+  draw();
+  bindExport('pt', () => ({ title: 'Perto do recorde — época ' + sp, file: 'Perto_do_recorde_' + sp.replace('/', '_'), landscape: true, blocks: [{ t: 'title', text: 'Perto do recorde' }, { t: 'sub', text: 'Época ' + sp + ' (idade em ' + ey + ') · até ' + String(f.margin).replace('.', ',') + '% do recorde em vigor' + (f.sel ? ' · nadadores das Seleções' : '') },
+    { t: 'table', head: ['Nadador', 'Idade', 'Escalão', 'Prova', 'Pisc.', 'Melhor marca', 'Data', 'Recorde', 'Titular', 'Diferença'], rows: (ui.pertoRows || []).map(x => [x.a.name + (x.change ? ' (passa a ' + x.catNow + ')' : ''), String(x.age), x.catNow, x.mk.event, x.mk.pool, T(x.mk.time), D(x.mk.date), x.e.category + (x.e.age ? ' ' + x.e.age : '') + ': ' + T(x.e.time), x.e.holder || '', x.gap <= 0 ? 'já abaixo' : '+' + (x.gap * 100).toFixed(2).replace('.', ',') + '%']) }] }));
+}
+
+/* ---------- 5. Histórico de uma entrada da tabela em vigor ---------- */
+function rxHistory(id) {
+  const e = (db.currentRecords || []).find(x => x.id === id); if (!e) return;
+  const sm = db.meta.seasonStartMonth; const rg = C.entryRange(e); const isAbs = e.category === 'Absoluto';
+  const fits = r => {
+    if (C.mixBase(r.event) !== e.event || r.sex !== e.sex || (r.pool || 'P50') !== (e.pool || 'P50') || !r.time) return false;
+    const rAbs = /abs/i.test(r.type || '') || r.category === 'Absoluto';
+    if (isAbs) return rAbs; if (rAbs) return false;
+    const ids = r.athleteIds || []; const a = ids.length === 1 ? C.athById(db, ids[0]) : null;
+    if (a && a.birth && r.date) { const ag = C.ageAt(a, r.date, sm); return ag >= rg[0] && ag <= rg[1]; }
+    const rr = C.ageRange(r.age); if (rr) return rr[0] <= rg[1] && rr[1] >= rg[0];
+    return r.category === e.category && !e.age;
+  };
+  const hist = db.records.filter(fits).map(r => ({ date: r.date, time: r.time, holder: r.holder, place: [r.place, r.notes && !/possível RN/i.test(r.notes) ? r.notes : ''].filter(Boolean).join(' · '), src: 'registo' }));
+  const off = e.orig || (e.updatedBy === 'app' ? null : e);
+  if (off) hist.push({ date: off.date, time: off.time, holder: off.holder, place: [off.city, off.meet].filter(Boolean).join(' · '), src: 'tabela FPN' + (e.listUpdated || off.updated ? ' de ' + D(e.listUpdated || off.updated) : '') });
+  const seen = new Set(); const list = hist.filter(x => { const k = x.time + '|' + x.date; if (seen.has(k)) return false; seen.add(k); return true; }).sort((x, y) => String(y.date || '').localeCompare(String(x.date || '')) || x.time - y.time);
+  modal('Histórico — ' + e.event + ' ' + (e.sex === 'X' ? 'Misto' : e.sex) + ' ' + e.pool + ' · ' + e.category + (e.age ? ' ' + e.age : ''), '<p>Em vigor: <b>' + T(e.time) + '</b> ' + esc(e.holder || '') + (e.date ? ' (' + D(e.date) + ')' : '') + '</p>' +
+    (list.length ? table(['Data', 'Tempo', 'Melhoria', 'Titular', 'Local / competição', 'Fonte'], list.map((x, i) => { const older = list.slice(i + 1).find(y => y.time > x.time); return tr([D(x.date), '<b>' + T(x.time) + '</b>', older ? '−' + T(older.time - x.time).replace(/^0:/, '') + ' s' : '', esc(x.holder || ''), esc(x.place || ''), esc(x.src)]); }), { cls: 'compact' }) : '<p class="muted">Sem registos anteriores desta entrada no histórico.</p>') +
+    '<p class="muted"><small>O histórico junta os recordes registados na ferramenta e o valor da tabela oficial da FPN.</small></p>', () => {}, 'Fechar');
 }
 
 /* ---------- arranque ---------- */
