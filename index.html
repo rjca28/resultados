@@ -292,6 +292,16 @@ a.hist{cursor:pointer;color:inherit;text-decoration:none;border-bottom:1px dotte
 a.hist:hover{color:var(--blue)}
 .rxinfo{display:block;margin-top:4px}
 b.ok{color:#0F766E}
+/* Avisos ao abrir */
+#brief{position:fixed;right:18px;bottom:18px;z-index:46;width:min(420px,calc(100vw - 36px));background:#fff;border:1px solid #D6E0E6;border-top:4px solid var(--rope);border-radius:12px;box-shadow:0 14px 36px rgba(15,35,65,.22);font-size:13.5px}
+#brief .bh{display:flex;align-items:center;gap:8px;padding:10px 12px 6px 16px}
+#brief .bh b{font-size:15px;color:var(--navy)}
+#brief .bh .x{margin-left:auto;background:none;border:0;font-size:20px;line-height:1;cursor:pointer;color:var(--navy)}
+#brief ul{margin:0;padding:0 16px 4px 32px;max-height:50vh;overflow:auto}
+#brief li{margin:6px 0}
+#brief li a{color:var(--navy)}
+#brief .bf{padding:4px 12px 10px 16px;text-align:right}
+#srq{cursor:pointer}
 </style>
 </head>
 <body>
@@ -5785,6 +5795,7 @@ window.addEventListener('message', e => {
 const SR_FRESH_DAYS = 14;
 function srAge(a) { return a.srPB && a.srPB.fetched && (a.srPB.items || []).length ? (Date.now() - Date.parse(a.srPB.fetched)) / 864e5 : Infinity; }
 function srRunDialog(list, noPing) {
+  if (srAutoRunning) return toast('A atualização automática do SwimRankings está a decorrer (ver o indicador em baixo, à esquerda). Tente daqui a pouco.', true);
   list = list.filter(a => a.srId);
   if (!list.length) return toast('Nenhum nadador selecionado tem o link do SwimRankings.', true);
   let skipped = 0;
@@ -5793,6 +5804,9 @@ function srRunDialog(list, noPing) {
     const due = list.filter(a => srAge(a) >= SR_FRESH_DAYS); skipped = list.length - due.length;
     if (!due.length) return toast('Todos estes nadadores foram atualizados há menos de ' + SR_FRESH_DAYS + ' dias. Para forçar, use «Atualizar» na ficha do nadador.');
     list = due.sort((x, y) => srAge(y) - srAge(x));
+    const left = srLeftToday();
+    if (!left) return toast('Limite diário do SwimRankings atingido (' + SR_DAILY + ' nadadores hoje). Os restantes ficam na fila e são atualizados nos próximos dias.', true);
+    if (list.length > left) { skipped += list.length - left; list = list.slice(0, left); toast('Hoje só se atualizam mais ' + left + ' nadador(es) (limite diário de ' + SR_DAILY + '). Os restantes ficam na fila.'); }
   }
   const ids = [...new Set(list.map(a => a.srId))];
   ids.skipped = skipped;
@@ -5872,6 +5886,7 @@ async function srRunLoop(R0) {
       try { await srExtCall('close', {}, 10000); } catch (e) { }
       return;
     }
+    srCount();
     if (x.ok) { R0.status[id] = '✓ ' + x.n + ' RP'; R0.ok++; if (R0.fail) delete R0.fail[id]; }
     else { R0.status[id] = '✗ ' + x.msg; R0.bad++; R0.fail = R0.fail || {}; R0.fail[id] = { msg: x.msg, html: String(r.html || '').slice(0, 150000) }; }
     R0.draw();
@@ -6506,6 +6521,69 @@ function rxHistory(id) {
     '<p class="muted"><small>O histórico junta os recordes registados na ferramenta e o valor da tabela oficial da FPN.</small></p>', () => {}, 'Fechar');
 }
 
+/* ---------- 6. SwimRankings: fila diária (até 10 nadadores por dia) ---------- */
+const SR_DAILY = 10;
+function srToday() { return new Date().toISOString().slice(0, 10); }
+function srUsedToday() { const d = db.meta.srDaily; return d && d.date === srToday() ? d.n : 0; }
+function srLeftToday() { return Math.max(0, SR_DAILY - srUsedToday()); }
+function srCount() { const t = srToday(); if (!db.meta.srDaily || db.meta.srDaily.date !== t) db.meta.srDaily = { date: t, n: 0 }; db.meta.srDaily.n++; srqBadge(); }
+/* prioridade: quem competiu há menos tempo; entre iguais, quem tem os RP mais antigos */
+function srQueue() {
+  const last = new Map(); const bump = (id, d) => { if (id && d && (!last.has(id) || d > last.get(id))) last.set(id, d); };
+  db.results.forEach(r => { bump(r.athleteId, r.date); (r.members || []).forEach(m => bump(m, r.date)); });
+  db.records.forEach(r => (r.athleteIds || []).forEach(id => bump(id, r.date)));
+  (db.convocatorias || []).forEach(v => C.convSwimmers(v).forEach(s => bump(s.athleteId, v.start)));
+  return db.athletes.filter(a => a.srId && srAge(a) >= SR_FRESH_DAYS).sort((x, y) => String(last.get(y.id) || '').localeCompare(String(last.get(x.id) || '')) || srAge(y) - srAge(x));
+}
+function srqBadge(txt) {
+  let b = $('#srq'); const host = $('.hstat'); if (!host) return;
+  if (!b) { b = document.createElement('span'); b.id = 'srq'; b.className = 'bk'; host.insertBefore(b, host.firstChild); b.onclick = () => go('nadadores'); }
+  const q = srQueue().length;
+  b.textContent = txt || ('SwimRankings ' + srUsedToday() + '/' + SR_DAILY + ' hoje' + (q ? ' · ' + q + ' na fila' : ''));
+  b.title = 'Atualização automática dos recordes pessoais: até ' + SR_DAILY + ' nadadores por dia, começando pelos que competiram há menos tempo. Nadadores lidos há menos de ' + SR_FRESH_DAYS + ' dias não são repetidos.';
+}
+let srAutoRunning = false;
+async function srDailyAuto() {
+  srqBadge();
+  if (srAutoRunning || srRun || !srExtOk()) return;
+  if (db.meta.srLimitAt && Date.now() - Date.parse(db.meta.srLimitAt) < 20 * 3600e3) return;
+  const left = srLeftToday(); if (!left) return;
+  const list = srQueue().slice(0, left); if (!list.length) return;
+  srAutoRunning = true;
+  const R0 = srRun = { ids: [...new Set(list.map(a => a.srId))], status: {}, ok: 0, bad: 0, done: false, msg: '', auto: true };
+  R0.draw = () => { const n = Object.keys(R0.status).length; srqBadge(R0.done ? null : 'SwimRankings: a atualizar ' + n + '/' + R0.ids.length + (R0.waiting ? ' · confirme que é humano' : '')); };
+  try { await srRunLoop(R0); } catch (e) { console.error(e); }
+  srAutoRunning = false; srRun = null; srqBadge();
+  if (R0.ok || R0.limited) toast('SwimRankings: ' + R0.ok + ' nadador(es) com recordes pessoais atualizados hoje' + (R0.limited ? ' (o site atingiu o limite de consultas)' : '') + '.', !!R0.limited);
+  if (location.hash.startsWith('#nadador')) route();
+}
+
+/* ---------- 7. Avisos ao abrir (uma vez por dia neste computador) ---------- */
+function dayBrief(force) {
+  const t = srToday(); let seen = ''; try { seen = localStorage.getItem('fpn_brief') || ''; } catch (e) { }
+  if (!force && seen === t) return;
+  const items = [];
+  const al = C.alerts(db).filter(a => a.lvl !== 'baixa');
+  al.forEach(a => items.push({ text: a.text + (a.label && a.link ? ' — ' + a.label : ''), link: a.link ? '#' + a.link : null, act: a.action === 'rn' ? () => rnReview() : a.action === 'fillrp' ? () => go('painel') : null }));
+  try { const rv = C.recAgeReview(db); const n = rv.records.length + rv.entries.length; if (n) items.push({ text: n + ' recorde(s) no escalão errado (regra das idades)', act: () => recAgeDialog() }); } catch (e) { }
+  const nb = rxNoBirth().length; if (nb) items.push({ text: nb + ' nadador(es) sem data de nascimento', act: () => rxFichasDialog() });
+  const nd = rxDuplicates().length; if (nd) items.push({ text: nd + ' possível(eis) ficha(s) duplicada(s)', act: () => rxFichasDialog() });
+  const q = srQueue().length; if (q) items.push({ text: 'SwimRankings: ' + q + ' nadador(es) por atualizar · ' + (srExtOk() ? srLeftToday() + ' ainda hoje (atualização automática)' : 'instale a extensão para atualizar sozinho'), link: '#nadadores' });
+  if (typeof bkState !== 'undefined' && bkState && bkState !== 'ok') items.push({ text: bkState === 'nodir' ? 'Backup no Drive: pasta ainda não ligada neste computador' : bkState === 'perm' ? 'Backup no Drive: falta autorizar o acesso à pasta' : bkState === 'hold' ? 'Backup no Drive em pausa: escolha a versão a manter' : 'Backup no Drive com erro', act: () => bkState === 'nodir' ? bkChoose() : bkSyncNow({ ask: true, resolve: true }) });
+  else if (db.meta.lastBackup && (Date.now() - Date.parse(db.meta.lastBackup)) / 864e5 > 7) items.push({ text: 'Último backup há mais de 7 dias', link: '#backup' });
+  let box = $('#brief'); if (box) box.remove();
+  if (!items.length) { if (force) toast('Nada por tratar.'); return; }
+  box = document.createElement('aside'); box.id = 'brief'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Para tratar');
+  box.innerHTML = '<div class="bh"><b>Para tratar</b><span class="muted">' + items.length + '</span><button class="x" aria-label="Fechar">×</button></div><ul>' + items.map((it, i) => '<li><a href="' + (it.link || '#') + '" data-i="' + i + '">' + esc(it.text) + '</a></li>').join('') + '</ul><div class="bf"><button class="lnk" id="brief_off">Não mostrar mais hoje</button></div>';
+  document.body.appendChild(box);
+  const bar = $('#bkbar'); if (bar) box.style.bottom = (bar.offsetHeight + 30) + 'px';
+  const close = () => box.remove();
+  $('.x', box).onclick = close;
+  $('#brief_off', box).onclick = () => { try { localStorage.setItem('fpn_brief', t); } catch (e) { } close(); };
+  $$('a[data-i]', box).forEach(a => a.onclick = ev => { const it = items[+a.dataset.i]; if (it.act) { ev.preventDefault(); it.act(); } close(); });
+  try { localStorage.setItem('fpn_brief', t); } catch (e) { }
+}
+
 /* ---------- arranque ---------- */
 async function init() {
   try {
@@ -6525,6 +6603,7 @@ async function init() {
   window.addEventListener('hashchange', route);
   route();
   bkSyncNow({});
+  setTimeout(() => { try { dayBrief(); } catch (e) { console.error(e); } try { srDailyAuto(); } catch (e) { console.error(e); } }, 2500);
 }
 window.FPNApp = { get db() { return db; }, route, srReadPaste: (h, t) => srReadPaste(h, t), srMissing: () => srMissingDialog(), srDbg: { search: a => srSearch(a), pick: (a, l) => srPickCandidate(a, l) }, exportReport, get letterhead() { return letterhead; } };
 document.addEventListener('DOMContentLoaded', () => { try { LH.makeIcons(); } catch (e) {} init(); });
