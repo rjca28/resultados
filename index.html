@@ -270,7 +270,7 @@ button.xls{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .cards>.card .kvr{color:#DCE6F0;border-bottom-color:rgba(255,255,255,.16);font-size:13px}
 .cards>.card .kvr b{color:#fff;font-variant-numeric:tabular-nums}
 /* Backup no Google Drive — aviso fixo e escolha de versão */
-#bkbar{position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:12px;max-width:min(880px,calc(100vw - 32px));padding:10px 12px 10px 16px;background:var(--navy);color:#EAF1F7;border-radius:12px;box-shadow:0 10px 30px rgba(15,35,65,.28);border-bottom:3px solid var(--rope);font-size:13.5px;line-height:1.35}
+#bkbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:45;display:flex;align-items:center;gap:12px;max-width:min(880px,calc(100vw - 32px));padding:10px 12px 10px 16px;background:var(--navy);color:#EAF1F7;border-radius:12px;box-shadow:0 10px 30px rgba(15,35,65,.28);border-bottom:3px solid var(--rope);font-size:13.5px;line-height:1.35}
 #bkbar svg{flex:none;color:var(--rope)}
 #bkbar span{flex:1}
 #bkbar button{flex:none;white-space:nowrap}
@@ -3305,7 +3305,7 @@ function cvShortReport(db, cv) {
 /* ---------- Relatórios dos separadores ---------- */
 const MED_HEAD = ['{ouro}', '{prata}', '{bronze}'];
 const TIER_NAMES = { 1: 'Jogos Olímpicos', 2: 'Campeonatos do Mundo', 3: 'Campeonatos da Europa', 4: 'Outros Jogos multidesportivos' };
-function filtLabel(f) { return Object.entries(f || {}).filter(([k, v]) => v).map(([k, v]) => ({ tier: { p: 'Jogos, Mundiais e Europeus', o: 'Outras competições', 1: 'Jogos Olímpicos', 2: 'Campeonatos do Mundo', 3: 'Campeonatos da Europa', 4: 'Outros Jogos' }[v] || v, sexo: C.sexLabel(v), escalao: v, clube: 'Clube ' + v, quem: v, tipo: v, q: '"' + v + '"' }[k])).join(' · '); }
+function filtLabel(f) { return Object.entries(f || {}).filter(([k, v]) => v && k !== 'from' && k !== 'to').map(([k, v]) => ({ tier: { p: 'Jogos, Mundiais e Europeus', o: 'Outras competições', 1: 'Jogos Olímpicos', 2: 'Campeonatos do Mundo', 3: 'Campeonatos da Europa', 4: 'Outros Jogos' }[v] || v, sexo: C.sexLabel(v), escalao: v, clube: 'Clube ' + v, quem: v, tipo: v, q: '"' + v + '"' }[k])).join(' · '); }
 function compPass(c, f) { const t = C.compTier(c); const ft = (f || {}).tier; return !ft || (ft === 'p' ? !!t : ft === 'o' ? !t : (t || {}).tier === +ft); }
 function medTxt(s) { return [s.ouro || '', s.prata || '', s.bronze || '']; }
 /* Competições */
@@ -3441,16 +3441,18 @@ function recordsReport(db, mode, period, f) {
 }
 /* Recordes obtidos — livro Excel de dados conforme a seleção (época/ano civil) e os filtros da lista */
 const XT = '[<0.000694444]ss.00;[m]:ss.00';
-function recordsFile(mode, period, f) { const fl = filtLabel(f); return 'Recordes_Nacionais_' + safe(periodLabel(mode, period)) + (fl ? '_filtrado' : '') + '.xlsx'; }
+const rangeLabel = f => (f.from ? 'de ' + C.fmtDate(f.from) : 'até ao início') + ' ' + (f.to ? 'a ' + C.fmtDate(f.to) : 'até hoje');
+function recordsFile(mode, period, f) { f = f || {}; const fl = filtLabel(f); return 'Recordes_Nacionais_' + (f.from || f.to ? (f.from || 'inicio') + '_a_' + (f.to || 'hoje') : safe(periodLabel(mode, period))) + (fl ? '_filtrado' : '') + '.xlsx'; }
 async function recordsWorkbook(db, mode, period, f) {
   f = f || {};
   const sm = db.meta.seasonStartMonth;
-  const pass = r => (!f.quem || r.quem === f.quem) && (!f.tipo || r.type === f.tipo) && (!f.q || C.norm(r.classe + ' ' + r.holder + ' ' + r.place + ' ' + r.club).includes(C.norm(f.q)));
-  const rs = C.recordsSummary(db, mode, period);
-  const recs = rs.recs.filter(pass);
-  const pp = C.prevPeriod(db, mode, period); const prev = pp ? C.recordsSummary(db, mode, pp).recs.filter(pass) : null;
+  const byDate = !!(f.from || f.to); const inR = r => !byDate || (!!r.date && (!f.from || r.date >= f.from) && (!f.to || r.date <= f.to));
+  const pass = r => inR(r) && (!f.quem || r.quem === f.quem) && (!f.tipo || r.type === f.tipo) && (!f.q || C.norm(r.classe + ' ' + r.holder + ' ' + r.place + ' ' + r.club).includes(C.norm(f.q)));
+  const rs = C.recordsSummary(db, mode, byDate ? '*' : period);
+  const recs = rs.recs.filter(pass).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const pp = byDate ? null : C.prevPeriod(db, mode, period); const prev = pp ? C.recordsSummary(db, mode, pp).recs.filter(pass) : null;
   const fl = filtLabel(f);
-  const selTxt = periodLabel(mode, period) + (fl ? ' · filtro: ' + fl : '') + ' · Natação Pura';
+  const selTxt = (byDate ? 'Período ' + rangeLabel(f) : periodLabel(mode, period)) + (fl ? ' · filtro: ' + fl : '') + ' · Natação Pura';
   const relay = r => !!(C.parseEvent(r.event) || {}).relay;
   const isAbs = r => /abs/i.test(r.type);
   const holderNames = r => { if (relay(r) && (r.athleteIds || []).length >= 2) { const n = r.athleteIds.map(id => (C.athById(db, id) || {}).name).filter(Boolean); if (n.length) return n.join(', '); } return r.holder || ''; };
@@ -4206,7 +4208,9 @@ function viewNadador(main, id) {
 function viewRecordes(main) {
   const top = h('div', '<h1>Recordes Nacionais obtidos</h1>', 'vhead'); const pc = periodControls(route);
   const xb = h('button', '<svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3v9M6.5 8.5 10 12l3.5-3.5M4 14.5V17h12v-2.5"/></svg> Exportar Excel', 'pri xls'); xb.title = 'Excel com os recordes da seleção (' + R.periodLabel(ui.mode, ui.period) + '), resumo, recordistas e evolução';
-  xb.onclick = () => recXlsx(); pc.appendChild(xb); top.appendChild(pc); main.appendChild(top);
+  xb.onclick = () => recXlsx(); pc.appendChild(xb);
+  const xd = h('button', 'Exportar por datas…', 'xls'); xd.title = 'Escolher o período (de / até) dos recordes a exportar para Excel'; xd.onclick = () => recRangeDialog(); pc.appendChild(xd);
+  top.appendChild(pc); main.appendChild(top);
   recAgeBox(main);
   dashRecordes(main);
   const rs = C.recordsSummary(db, ui.mode, ui.period);
@@ -4215,6 +4219,23 @@ function viewRecordes(main) {
   const ev = h('section', '<div class="shead"><h2>Evolução por ' + (ui.mode === 'ano' ? 'ano civil' : 'época') + '</h2>' + exportBar('rec', 'Relatório de recordes') + '</div>' + table([ui.mode === 'ano' ? 'Ano' : 'Época', 'Total', 'Absolutos', 'Categoria', 'Seleção Nacional', 'Clube', 'Sel. Territorial', 'P50', 'P25'],
     rs.evolution.map(e => tr([e.period, '<b>' + e.total + '</b>', e.absoluto, e.categoria, e.selecao, e.clube, e.territorial, e.p50, e.p25], '', [1, 2, 3, 4, 5, 6, 7, 8])), { num: [1, 2, 3, 4, 5, 6, 7, 8] }));
   const recF = () => ({ quem: $('#rquem') ? $('#rquem').value : '', tipo: $('#rtype') ? $('#rtype').value : '', q: $('#rq') ? $('#rq').value.trim() : '' });
+  const recRangeDialog = () => {
+    const sm = db.meta.seasonStartMonth || 9, today = new Date().toISOString().slice(0, 10), y = +today.slice(0, 4);
+    const sy = +today.slice(5, 7) >= sm ? y : y - 1; const pad = n => String(n).padStart(2, '0');
+    const seasonFrom = yy => yy + '-' + pad(sm) + '-01', seasonTo = yy => { const d = new Date(Date.UTC(yy + 1, sm - 1, 0)); return d.toISOString().slice(0, 10); };
+    const d12 = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const pre = [['Época atual (' + sy + '/' + (sy + 1) + ')', seasonFrom(sy), seasonTo(sy)], ['Época anterior (' + (sy - 1) + '/' + sy + ')', seasonFrom(sy - 1), seasonTo(sy - 1)], ['Ano ' + y, y + '-01-01', y + '-12-31'], ['Ano ' + (y - 1), (y - 1) + '-01-01', (y - 1) + '-12-31'], ['Últimos 12 meses', d12, today], ['Ciclo LA28 (desde 2024/2025)', '2024-09-01', '2028-08-31']];
+    const m = modal('Exportar recordes obtidos por período', '<p class="muted">Escolha as datas. A exportação respeita também os filtros da lista (pesquisa, contexto, tipo).</p>' +
+      '<div class="btns">' + pre.map((p, i) => '<button class="lnk" data-pre="' + i + '">' + esc(p[0]) + '</button>').join(' · ') + '</div>' +
+      '<div class="form">' + fld('De', '<input type="date" id="rr_from" value="' + seasonFrom(sy) + '">') + fld('Até', '<input type="date" id="rr_to" value="' + today + '">') + '</div><p class="muted" id="rr_n"></p>', () => {
+        const f = Object.assign(recF(), { from: $('#rr_from').value || '', to: $('#rr_to').value || '' });
+        if (f.from && f.to && f.from > f.to) { toast('A data inicial é posterior à final.', true); return false; }
+        (async () => { try { download(await R.recordsWorkbook(db, ui.mode, ui.period, f), R.recordsFile(ui.mode, ui.period, f)); } catch (e) { console.error(e); toast('Erro na exportação: ' + e.message, true); } })();
+      }, 'Exportar Excel');
+    const cnt = () => { const a = $('#rr_from').value, b = $('#rr_to').value; const n = db.records.filter(r => r.date && (!a || r.date >= a) && (!b || r.date <= b)).length; $('#rr_n').textContent = n + ' recorde' + (n === 1 ? '' : 's') + ' entre as datas escolhidas (antes dos filtros da lista).'; };
+    $$('[data-pre]', m).forEach(bt => bt.onclick = () => { const p = pre[+bt.dataset.pre]; $('#rr_from').value = p[1]; $('#rr_to').value = p[2]; cnt(); });
+    ['rr_from', 'rr_to'].forEach(id => $('#' + id).addEventListener('change', cnt)); cnt();
+  };
   const recXlsx = async () => { try { const f = recF(); download(await R.recordsWorkbook(db, ui.mode, ui.period, f), R.recordsFile(ui.mode, ui.period, f)); } catch (e) { console.error(e); toast('Erro na exportação: ' + e.message, true); } };
   main.appendChild(ev); bindExport('rec', () => R.recordsReport(db, ui.mode, ui.period, recF()));
   $('[data-exp="rec"] [data-fmt="xlsx"]').onclick = () => recXlsx();
